@@ -167,7 +167,12 @@ export function useAwbExcelGenerator() {
       setCell(h1, 'B95', awb.shipper_certification || '');
       setCell(h1, 'B96', awb.executed_date || new Date().toISOString().split('T')[0]);
       setCell(h1, 'B97', awb.executed_place || 'Bogota, Colombia');
-      setCell(h1, 'B98', awb.carrier_signature || 'INGELOX S.A.S.');
+      setCell(
+        h1,
+        'B98',
+        awb.carrier_signature ||
+          'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE'
+      );
 
       // ─────────────────────────────────────────────────────────────────────────
       // 2. DATOS DE HAWB 1 (Si existe)

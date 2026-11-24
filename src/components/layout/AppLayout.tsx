@@ -4,7 +4,7 @@ import {
   Compass, PlusCircle, Building2, Users, LogOut,
   ChevronLeft, ChevronRight, Shield, Search,
   ExternalLink, PackageCheck, FileText, FileSpreadsheet,
-  Receipt, Sun, Moon, Menu, X, Plane,
+  Receipt, Sun, Moon, Menu, X, Plane, Anchor,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -14,14 +14,28 @@ export const AppLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Close mobile drawer on route change
+  // Close mobile drawer and search on route change
   useEffect(() => {
     setMobileOpen(false);
+    setMobileSearchOpen(false);
   }, [location.pathname]);
+
+  // Lock body scroll when mobile drawer is open
+  useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
 
   const handleGlobalSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,8 +43,9 @@ export const AppLayout: React.FC = () => {
     if (!query) return;
 
     const base = location.pathname.split('/')[1] || 'operations';
-    const searchableModules = ['operations', 'quotations', 'instructions', 'awb', 'third-parties', 'billing-concepts', 'clients', 'users'];
+    const searchableModules = ['operations', 'quotations', 'instructions', 'awb', 'bl', 'third-parties', 'billing-concepts', 'clients', 'users'];
     const targetModule = searchableModules.includes(base) ? base : 'operations';
+    setMobileSearchOpen(false);
     navigate(`/${targetModule}?search=${encodeURIComponent(query)}`);
   };
 
@@ -39,6 +54,7 @@ export const AppLayout: React.FC = () => {
     { to: '/quotations',       label: STRINGS.navigation.quotations,        subtitle: STRINGS.navigation.quotationsSub,        icon: FileText },
     { to: '/instructions',     label: STRINGS.navigation.instructions,      subtitle: STRINGS.navigation.instructionsSub,      icon: FileSpreadsheet },
     { to: '/awb',              label: STRINGS.navigation.awb,               subtitle: STRINGS.navigation.awbSub,               icon: Plane },
+    { to: '/bl',               label: STRINGS.navigation.bl,                subtitle: STRINGS.navigation.blSub,                icon: Anchor },
     { to: '/third-parties',    label: STRINGS.navigation.thirdParties,      subtitle: STRINGS.navigation.thirdPartiesSub,      icon: Users },
     { to: '/billing-concepts', label: STRINGS.navigation.concepts,          subtitle: STRINGS.navigation.conceptsSub,          icon: Receipt },
     { to: '/clients',          label: STRINGS.navigation.trackingCompanies, subtitle: STRINGS.navigation.trackingCompaniesSub, icon: Building2 },
@@ -60,7 +76,7 @@ export const AppLayout: React.FC = () => {
         <Link
           to="/operations"
           className="flex items-center gap-3 group cursor-pointer transition-transform hover:scale-[1.02]"
-          title="Ir al inicio de operaciones"
+          title={STRINGS.navigation.goToOperations}
         >
           {/* Logo mark */}
           <div className="shrink-0">
@@ -72,15 +88,8 @@ export const AppLayout: React.FC = () => {
           {(!collapsed || isMobileView) && (
             <div className="flex flex-col overflow-hidden">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold tracking-tight text-white group-hover:text-orange-400 transition-colors">INGELOX</span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md"
-                      style={{ backgroundColor: 'rgba(243,88,21,0.25)', color: '#ff9f6b', border: '1px solid rgba(243,88,21,0.35)' }}>
-                  ERP
-                </span>
+                <span className="text-sm font-bold tracking-tight text-white group-hover:text-orange-400 transition-colors">{STRINGS.app.brandShort}</span>
               </div>
-              <span className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--nav-text)' }}>
-                Torre de Control Operativo
-              </span>
             </div>
           )}
         </Link>
@@ -90,7 +99,7 @@ export const AppLayout: React.FC = () => {
           <button
             onClick={() => setMobileOpen(false)}
             className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors md:hidden"
-            aria-label="Cerrar menú"
+            aria-label={STRINGS.navigation.closeMenuAria}
           >
             <X className="w-5 h-5" />
           </button>
@@ -159,7 +168,7 @@ export const AppLayout: React.FC = () => {
             href="https://como-va-mi-carga.ingelox.com.co"
             target="_blank"
             rel="noopener noreferrer"
-            title="Portal de Clientes"
+            title={STRINGS.common.trackingPortal}
             className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-medium transition-all
               ${collapsed && !isMobileView ? 'justify-center px-0' : ''}`}
             style={{ color: 'var(--nav-text)' }}
@@ -173,7 +182,7 @@ export const AppLayout: React.FC = () => {
             }}
           >
             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            {(!collapsed || isMobileView) && <span className="truncate">Portal Clientes</span>}
+            {(!collapsed || isMobileView) && <span className="truncate">{STRINGS.common.trackingPortal}</span>}
           </a>
         </div>
       </div>
@@ -194,12 +203,12 @@ export const AppLayout: React.FC = () => {
                 </div>
                 <div className="text-[10px] flex items-center gap-1 mt-0.5" style={{ color: '#4ade80' }}>
                   <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-                  Conectado
+                  {STRINGS.common.connected}
                 </div>
               </div>
               <button
                 onClick={() => signOut()}
-                title="Cerrar sesión"
+                title={STRINGS.auth.logout}
                 className="p-1.5 rounded-lg transition-colors shrink-0"
                 style={{ color: 'var(--nav-text)' }}
                 onMouseEnter={(e) => {
@@ -235,7 +244,7 @@ export const AppLayout: React.FC = () => {
 
       {/* Mobile Drawer */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 flex flex-col md:hidden transition-transform duration-300 ease-in-out shadow-2xl
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 flex flex-col md:hidden transition-transform duration-300 ease-in-out shadow-2xl pb-safe
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
         style={{ backgroundColor: 'var(--sidebar-bg)' }}
       >
@@ -261,7 +270,7 @@ export const AppLayout: React.FC = () => {
             color: 'var(--text-muted)',
             boxShadow: 'var(--shadow-card)',
           }}
-          aria-label={collapsed ? 'Expandir barra lateral' : 'Contraer barra lateral'}
+          aria-label={collapsed ? STRINGS.common.expandSidebar : STRINGS.common.collapseSidebar}
         >
           {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
         </button>
@@ -274,66 +283,107 @@ export const AppLayout: React.FC = () => {
 
         {/* TOP BAR */}
         <header
-          className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 shrink-0"
+          className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 relative"
           style={{
             backgroundColor: 'var(--topbar-bg)',
             boxShadow: 'var(--topbar-shadow)',
             borderBottom: '1px solid var(--topbar-border)',
           }}
         >
-          {/* Mobile hamburger menu */}
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="p-2 rounded-xl md:hidden transition-colors"
-            style={{ color: 'var(--text-secondary)' }}
-            aria-label="Abrir menú de navegación"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          {/* Search bar */}
-          <form onSubmit={handleGlobalSearch} className="flex-1 max-w-xs">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      style={{ color: 'var(--text-disabled)' }} />
-              <input
-                type="text"
-                placeholder="Buscar en el módulo activo..."
-                value={globalSearch}
-                onChange={(e) => setGlobalSearch(e.target.value)}
-                className="erp-search-input text-xs"
-              />
+          {/* Mobile expanded search bar overlay */}
+          {mobileSearchOpen ? (
+            <div className="absolute inset-0 px-3 flex items-center gap-2 z-10" style={{ backgroundColor: 'var(--topbar-bg)' }}>
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                className="p-2 rounded-xl text-muted hover:text-white"
+                aria-label={STRINGS.common.closeSearch}
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <form onSubmit={handleGlobalSearch} className="flex-1">
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          style={{ color: 'var(--text-disabled)' }} />
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder={STRINGS.common.searchActiveModule}
+                    value={globalSearch}
+                    onChange={(e) => setGlobalSearch(e.target.value)}
+                    className="erp-search-input pl-9 text-sm"
+                  />
+                </div>
+              </form>
             </div>
-          </form>
+          ) : (
+            <>
+              {/* Left: Mobile hamburger menu & branding */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setMobileOpen(true)}
+                  className="p-2 rounded-xl md:hidden transition-colors"
+                  style={{ color: 'var(--text-secondary)' }}
+                  aria-label={STRINGS.common.openMenu}
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              </div>
 
-          {/* Right actions */}
-          <div className="flex items-center gap-1 sm:gap-2">
+              {/* Desktop / Tablet Search bar */}
+              <form onSubmit={handleGlobalSearch} className="hidden sm:block flex-1 max-w-xs">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          style={{ color: 'var(--text-disabled)' }} />
+                  <input
+                    type="text"
+                    placeholder={STRINGS.common.searchActiveModule}
+                    value={globalSearch}
+                    onChange={(e) => setGlobalSearch(e.target.value)}
+                    className="erp-search-input"
+                  />
+                </div>
+              </form>
 
-            {/* Theme toggle */}
-            <button
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
-              className="erp-icon-btn p-2"
-              aria-label="Cambiar tema"
-            >
-              {theme === 'dark'
-                ? <Sun className="w-4 h-4 text-amber-400" />
-                : <Moon className="w-4 h-4" style={{ color: 'var(--brand-navy)' }} />
-              }
-            </button>
+              {/* Right actions */}
+              <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
+                {/* Mobile search trigger button */}
+                <button
+                  onClick={() => setMobileSearchOpen(true)}
+                  className="sm:hidden erp-icon-btn p-2"
+                  aria-label={STRINGS.navigation.openSearch}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
 
-            {/* Separator */}
-            <div className="w-px h-5 mx-0.5 sm:mx-1" style={{ backgroundColor: 'var(--border-default)' }} />
+                {/* Theme toggle */}
+                <button
+                  onClick={toggleTheme}
+                  title={theme === 'dark' ? STRINGS.common.lightMode : STRINGS.common.darkMode}
+                  className="erp-icon-btn p-2"
+                  aria-label={STRINGS.common.changeTheme}
+                >
+                  {theme === 'dark'
+                    ? <Sun className="w-4 h-4 text-amber-400" />
+                    : <Moon className="w-4 h-4" style={{ color: 'var(--brand-navy)' }} />
+                  }
+                </button>
 
-            {/* Nueva carga button */}
-            <button
-              onClick={() => navigate('/shipments/new')}
-              className="erp-btn-primary px-3 sm:px-4 py-2"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Nueva Carga</span>
-            </button>
-          </div>
+                {/* Separator */}
+                <div className="w-px h-5 mx-0.5 sm:mx-1" style={{ backgroundColor: 'var(--border-default)' }} />
+
+                {/* Nueva carga button */}
+                <button
+                  onClick={() => navigate('/shipments/new')}
+                  className="erp-btn-primary px-2.5 sm:px-4 py-2"
+                  title={STRINGS.navigation.newShipment}
+                >
+                  <PlusCircle className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  <span className="hidden sm:inline">{STRINGS.navigation.newShipment}</span>
+                </button>
+              </div>
+            </>
+          )}
         </header>
 
         {/* PAGE CONTENT — Mobile-first padding */}

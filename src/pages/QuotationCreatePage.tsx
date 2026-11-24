@@ -8,7 +8,6 @@ import {
   Trash2,
   ArrowLeft,
   FileSpreadsheet,
-  Coins,
   DollarSign,
   TrendingUp,
 } from 'lucide-react';
@@ -21,6 +20,8 @@ import {
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { buildQuotationHtml } from '../templates/quotationPdfTemplate';
 import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
+import { STRINGS } from '../constants/strings';
+import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 
 export const QuotationCreatePage: React.FC = () => {
   const navigate = useNavigate();
@@ -42,6 +43,11 @@ export const QuotationCreatePage: React.FC = () => {
   const [vendedor, setVendedor] = useState('');
   const [atencion, setAtencion] = useState('');
   const [estado, setEstado] = useState<Quotation['estado']>('borrador');
+
+  // Segmentación según tipo y vía de embarque (X - expo, M - impo, N - nacional)
+  const [tipoEmbarque, setTipoEmbarque] = useState<'EXPORTACION' | 'IMPORTACION' | 'NACIONAL'>('NACIONAL');
+  const [via, setVia] = useState<'TERRESTRE' | 'AEREO' | 'MARITIMO'>('TERRESTRE');
+  const [isConsecutivoManual, setIsConsecutivoManual] = useState(false);
 
   // Cliente / Tercero
   const [thirdParties, setThirdParties] = useState<ThirdParty[]>([]);
@@ -108,6 +114,9 @@ export const QuotationCreatePage: React.FC = () => {
           setObservaciones(existing.observaciones || '');
           setEstado(existing.estado);
 
+          if (existing.tipo_embarque) setTipoEmbarque(existing.tipo_embarque);
+          if (existing.via) setVia(existing.via);
+
           if (existing.trm_usd) setTrmUsd(existing.trm_usd);
           if (existing.trm_eur) setTrmEur(existing.trm_eur);
           if (existing.monedas_mostrar && existing.monedas_mostrar.length > 0) {
@@ -126,10 +135,19 @@ export const QuotationCreatePage: React.FC = () => {
         }
       }
 
-      const nextConsecutive = await QuotationService.generateNextConsecutive();
-      setConsecutivo(nextConsecutive);
+      // Cotización nueva: calcular consecutivo según tipo inicial
+      let currentTipo: 'EXPORTACION' | 'IMPORTACION' | 'NACIONAL' = 'NACIONAL';
+      let currentFecha = new Date().toISOString().split('T')[0];
 
       if (!editId) {
+        const thirdPartyIdParam = searchParams.get('thirdPartyId');
+        if (thirdPartyIdParam) {
+          const found = parties.find((p) => p.id === thirdPartyIdParam);
+          if (found) {
+            handleSelectThirdParty(found);
+          }
+        }
+
         const draft = loadFormDraft<any>('quotation_create');
         if (draft) {
           if (draft.clienteNombre) setClienteNombre(draft.clienteNombre);
@@ -147,10 +165,25 @@ export const QuotationCreatePage: React.FC = () => {
           if (draft.trmUsd) setTrmUsd(draft.trmUsd);
           if (draft.trmEur) setTrmEur(draft.trmEur);
           if (draft.monedasMostrar) setMonedasMostrar(draft.monedasMostrar);
+          if (draft.tipoEmbarque) {
+            setTipoEmbarque(draft.tipoEmbarque);
+            currentTipo = draft.tipoEmbarque;
+          }
+          if (draft.via) setVia(draft.via);
+          if (draft.fecha) currentFecha = draft.fecha;
+          if (draft.consecutivo) {
+            setConsecutivo(draft.consecutivo);
+            setIsConsecutivoManual(true);
+          }
           setDraftRestored(true);
         } else if (parties.length > 0) {
           applyThirdParty(parties[0]);
         }
+      }
+
+      if (!editId && (!consecutivo || !isConsecutivoManual)) {
+        const nextConsecutive = await QuotationService.generateNextConsecutive(currentTipo, currentFecha);
+        setConsecutivo(nextConsecutive);
       }
     }
     init();
@@ -161,6 +194,10 @@ export const QuotationCreatePage: React.FC = () => {
     if (editId) return;
     if (!clienteNombre && !observaciones && items.length === 0) return;
     saveFormDraft('quotation_create', {
+      consecutivo,
+      fecha,
+      tipoEmbarque,
+      via,
       clienteNombre,
       clienteNit,
       clienteDireccion,
@@ -177,7 +214,28 @@ export const QuotationCreatePage: React.FC = () => {
       trmEur,
       monedasMostrar,
     });
-  }, [editId, clienteNombre, clienteNit, clienteDireccion, clienteTelefono, selectedThirdPartyId, vendedor, atencion, formaPago, items, moneda, observaciones, estado, trmUsd, trmEur, monedasMostrar]);
+  }, [editId, consecutivo, fecha, tipoEmbarque, via, clienteNombre, clienteNit, clienteDireccion, clienteTelefono, selectedThirdPartyId, vendedor, atencion, formaPago, items, moneda, observaciones, estado, trmUsd, trmEur, monedasMostrar]);
+
+  const handleTipoEmbarqueChange = async (newTipo: 'EXPORTACION' | 'IMPORTACION' | 'NACIONAL') => {
+    setTipoEmbarque(newTipo);
+    // Sugerencia de vía habitual
+    if (newTipo === 'NACIONAL' && via !== 'TERRESTRE') {
+      setVia('TERRESTRE');
+    }
+    if (!isEditing || !isConsecutivoManual) {
+      const next = await QuotationService.generateNextConsecutive(newTipo, fecha);
+      setConsecutivo(next);
+      setIsConsecutivoManual(false);
+    }
+  };
+
+  const handleFechaChange = async (newFecha: string) => {
+    setFecha(newFecha);
+    if (!isEditing && !isConsecutivoManual) {
+      const next = await QuotationService.generateNextConsecutive(tipoEmbarque, newFecha);
+      setConsecutivo(next);
+    }
+  };
 
   const handleSelectThirdParty = (p: ThirdParty) => {
     applyThirdParty(p);
@@ -201,7 +259,6 @@ export const QuotationCreatePage: React.FC = () => {
       cantidad: 1,
       concepto: defaultConcept?.codigo || 'IN - SERVICIO LOGISTICO',
       valor_unitario: defaultConcept?.valor_sugerido || 0,
-      porcentaje_descuento: 0,
       subtotal: defaultConcept?.valor_sugerido || 0,
       iva: defaultConcept?.aplica_iva ? (defaultConcept?.valor_sugerido || 0) * 0.19 : 0,
       total: defaultConcept?.valor_sugerido || 0,
@@ -226,8 +283,7 @@ export const QuotationCreatePage: React.FC = () => {
         if (match.moneda_default) {
           item.moneda = match.moneda_default;
         }
-        const discountFactor = (100 - (Number(item.porcentaje_descuento) || 0)) / 100;
-        item.subtotal = (Number(item.cantidad) || 0) * (Number(item.valor_unitario) || 0) * discountFactor;
+        item.subtotal = (Number(item.cantidad) || 0) * (Number(item.valor_unitario) || 0);
         item.iva = match.aplica_iva ? item.subtotal * ((match.porcentaje_iva || 19) / 100) : 0;
         item.total = item.subtotal + item.iva;
         updated[index] = item;
@@ -238,10 +294,7 @@ export const QuotationCreatePage: React.FC = () => {
 
     const qty = Number(item.cantidad) || 0;
     const unitPrice = Number(item.valor_unitario) || 0;
-    const discount = Number(item.porcentaje_descuento) || 0;
-    const discountFactor = (100 - discount) / 100;
-
-    item.subtotal = qty * unitPrice * discountFactor;
+    item.subtotal = qty * unitPrice ;
 
     const currentConcept = billingConcepts.find((c) => c.codigo === item.concepto);
     const appliesIva = currentConcept ? currentConcept.aplica_iva : item.iva > 0;
@@ -333,17 +386,17 @@ export const QuotationCreatePage: React.FC = () => {
 
   const handleSave = async () => {
     if (!clienteNombre.trim() || items.length === 0) {
-      alert('Debes indicar el cliente y al menos un concepto en la cotización.');
+      alert(STRINGS.quotationCreate.alertClientAndConceptsRequired);
       return;
     }
 
     if (monedasMostrar.includes('USD') && (!trmUsd || trmUsd <= 0)) {
-      alert('Por favor ingresa una TRM USD válida mayor a 0 para realizar la normalización.');
+      alert(STRINGS.quotationCreate.alertValidUsdTrmRequired);
       return;
     }
 
     if (monedasMostrar.includes('EUR') && (!trmEur || trmEur <= 0)) {
-      alert('Por favor ingresa una TRM EUR válida mayor a 0 para realizar la normalización.');
+      alert(STRINGS.quotationCreate.alertValidEurTrmRequired);
       return;
     }
 
@@ -377,65 +430,54 @@ export const QuotationCreatePage: React.FC = () => {
   return (
     <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto pb-16">
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           <button
             onClick={() => navigate('/quotations')}
-            className="erp-btn-secondary p-2"
-            aria-label="Volver a cotizaciones"
+            className="erp-btn-secondary p-2 shrink-0 mt-0.5 sm:mt-0"
+            aria-label={STRINGS.quotationCreate.backToQuotationsTooltip}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div>
-            <h1 className="erp-page-title">
-              {isEditing ? `Editar Cotización ${consecutivo}` : `Nueva Cotización ${consecutivo}`}
+          <div className="min-w-0">
+            <h1 className="erp-page-title truncate">
+              {isEditing ? `${STRINGS.quotationCreate.titleEdit} ${consecutivo}` : STRINGS.quotationCreate.titleNew}
             </h1>
-            <p className="erp-page-subtitle">
-              Propuesta comercial de transporte multimoneda con normalización por TRM y exportación PDF.
-            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
           <button
             type="button"
             onClick={handleGenerateInstruction}
-            className="erp-btn-secondary"
-            title="Generar Instrucción de Embarque con estos datos"
+            className="erp-btn-secondary p-2 sm:px-4 sm:py-2"
+            title={STRINGS.quotationCreate.generateInstructionTooltip}
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
-            <span className="hidden sm:inline">Generar Instrucción</span>
+            <span className="hidden md:inline">{STRINGS.common.generateInstruction}</span>
           </button>
-          <button onClick={handlePreviewPdf} className="erp-btn-secondary">
+          <button onClick={handlePreviewPdf} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.view}>
             <Eye className="w-4 h-4" />
-            <span className="hidden sm:inline">Vista Previa</span>
+            <span className="hidden md:inline">{STRINGS.common.view}</span>
           </button>
-          <button onClick={handlePrintPdf} className="erp-btn-secondary">
+          <button onClick={handlePrintPdf} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.printPdf}>
             <Printer className="w-4 h-4" />
-            <span className="hidden sm:inline">Imprimir PDF</span>
+            <span className="hidden md:inline">{STRINGS.common.printPdf}</span>
           </button>
-          <button onClick={handleSave} disabled={saving} className="erp-btn-primary">
+          <button onClick={handleSave} disabled={saving} className="erp-btn-primary px-3 sm:px-4 py-2">
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Guardar Cotización'}</span>
+            <span>{saving ? STRINGS.common.saving : isEditing ? STRINGS.common.save : STRINGS.common.save}</span>
           </button>
         </div>
       </div>
 
-      {draftRestored && (
-        <div className="erp-badge-emerald w-full p-3 rounded-xl flex items-center justify-between text-xs">
-          <span>Borrador de cotización recuperado automáticamente. Tu trabajo no se perdió.</span>
-          <button
-            type="button"
-            onClick={() => {
-              clearFormDraft('quotation_create');
-              setDraftRestored(false);
-            }}
-            className="underline cursor-pointer text-[10px] ml-3 text-emerald-700 dark:text-emerald-300"
-          >
-            Descartar borrador
-          </button>
-        </div>
-      )}
+      <DraftNoticeBanner
+        draftNotice={draftRestored ? STRINGS.quotationCreate.draftRestoredMsg : null}
+        onDiscard={() => {
+          clearFormDraft('quotation_create');
+          setDraftRestored(false);
+        }}
+      />
 
       {/* 1. FORMULARIO ENCABEZADO */}
       <div className="erp-card space-y-4">
@@ -444,23 +486,23 @@ export const QuotationCreatePage: React.FC = () => {
             1. Datos de la Propuesta & Cliente
           </h2>
           <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Estado:</label>
+            <label className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{STRINGS.quotationCreate.statusLabel}</label>
             <select
               value={estado}
               onChange={(e) => setEstado(e.target.value as any)}
               className="erp-select text-xs font-bold uppercase py-1 px-2"
             >
-              <option value="borrador">Borrador</option>
-              <option value="enviada">Enviada</option>
-              <option value="aprobada">Aprobada</option>
-              <option value="rechazada">Rechazada</option>
+              <option value="borrador">{STRINGS.common.statusDraft}</option>
+              <option value="enviada">{STRINGS.quotationCreate.statusSent}</option>
+              <option value="aprobada">{STRINGS.quotationCreate.statusApproved}</option>
+              <option value="rechazada">{STRINGS.quotationCreate.statusRejected}</option>
             </select>
           </div>
         </div>
 
         {/* SELECTOR DE TERCERO */}
         <div className="erp-card-subtle space-y-2">
-          <label className="erp-label">Seleccionar Cliente desde Directorio de Terceros</label>
+          <label className="erp-label">{STRINGS.quotationCreate.selectClientFromDirectory}</label>
           <select
             value={selectedThirdPartyId}
             onChange={(e) => {
@@ -469,7 +511,7 @@ export const QuotationCreatePage: React.FC = () => {
             }}
             className="erp-select font-semibold"
           >
-            <option value="">-- Seleccionar o escribir manualmente abajo --</option>
+            <option value="">{STRINGS.quotationCreate.selectOrTypeClientPlaceholder}</option>
             {thirdParties.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.razon_social} (NIT: {p.identificacion}-{p.dv})
@@ -478,28 +520,65 @@ export const QuotationCreatePage: React.FC = () => {
           </select>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* PARÁMETROS DE OPERACIÓN Y CONSECUTIVO SEGMENTADO */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-lg" style={{ background: 'var(--surface-sunken)', border: '1px solid var(--border-default)' }}>
           <div>
-            <label className="erp-label">Consecutivo</label>
-            <input
-              type="text"
-              value={consecutivo}
-              onChange={(e) => setConsecutivo(e.target.value)}
-              className="erp-input font-mono font-bold"
-              style={{ color: 'var(--brand-orange)' }}
-            />
+            <label className="erp-label">{STRINGS.common.operationTypeLabel}</label>
+            <select
+              value={tipoEmbarque}
+              onChange={(e) => handleTipoEmbarqueChange(e.target.value as any)}
+              className="erp-select font-bold"
+            >
+              <option value="NACIONAL">{STRINGS.quotationCreate.operationTypeNational}</option>
+              <option value="EXPORTACION">{STRINGS.quotationCreate.opExport}</option>
+              <option value="IMPORTACION">{STRINGS.quotationCreate.opImport}</option>
+            </select>
           </div>
+
           <div>
-            <label className="erp-label">Fecha de Emisión</label>
+            <label className="erp-label">{STRINGS.common.viaLabel}</label>
+            <select
+              value={via}
+              onChange={(e) => setVia(e.target.value as any)}
+              className="erp-select font-bold"
+            >
+              <option value="TERRESTRE">{STRINGS.common.transportLand}</option>
+              <option value="AEREO">{STRINGS.common.transportAir}</option>
+              <option value="MARITIMO">{STRINGS.common.transportMaritime}</option>
+            </select>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="erp-label">{STRINGS.quotationCreate.consecutiveQuotation}</label>
+            </div>
+            <div className="relative">
+              <input
+                type="text"
+                value={consecutivo}
+                onChange={(e) => {
+                  setConsecutivo(e.target.value.toUpperCase());
+                  setIsConsecutivoManual(true);
+                }}
+                className="erp-select font-mono font-bold tracking-wider"
+                style={{ color: 'var(--brand-orange)' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="erp-label">{STRINGS.common.creationDate}</label>
             <input
               type="date"
               value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
+              onChange={(e) => handleFechaChange(e.target.value)}
               className="erp-input"
             />
           </div>
           <div>
-            <label className="erp-label">Validez de la Cotización</label>
+            <label className="erp-label">{STRINGS.quotationCreate.validity}</label>
             <input
               type="date"
               value={validez}
@@ -508,10 +587,10 @@ export const QuotationCreatePage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="erp-label">Forma de Pago</label>
+            <label className="erp-label">{STRINGS.common.paymentTerm}</label>
             <input
               type="text"
-              placeholder="Ej: A 30 DIAS"
+              placeholder={STRINGS.quotationCreate.placeholder30Days}
               value={formaPago}
               onChange={(e) => setFormaPago(e.target.value)}
               className="erp-input uppercase font-semibold"
@@ -521,7 +600,7 @@ export const QuotationCreatePage: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="erp-label">Asesor Comercial (Vendedor)</label>
+            <label className="erp-label">{STRINGS.common.commercialAdvisor}</label>
             <input
               type="text"
               value={vendedor}
@@ -530,10 +609,10 @@ export const QuotationCreatePage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="erp-label">Atención a (Contacto Cliente)</label>
+            <label className="erp-label">{STRINGS.common.contactPerson}</label>
             <input
               type="text"
-              placeholder="Ej: EDWIN PULIDO"
+              placeholder={STRINGS.quotationCreate.placeholderAdvisorExample}
               value={atencion}
               onChange={(e) => setAtencion(e.target.value)}
               className="erp-input uppercase"
@@ -543,7 +622,7 @@ export const QuotationCreatePage: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2" style={{ borderTop: '1px solid var(--border-default)' }}>
           <div className="sm:col-span-2">
-            <label className="erp-label">Razón Social Cliente</label>
+            <label className="erp-label">{STRINGS.common.client} *</label>
             <input
               type="text"
               value={clienteNombre}
@@ -552,7 +631,7 @@ export const QuotationCreatePage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="erp-label">NIT / Documento</label>
+            <label className="erp-label">{STRINGS.common.nit}</label>
             <input
               type="text"
               value={clienteNit}
@@ -561,7 +640,7 @@ export const QuotationCreatePage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="erp-label">Teléfono</label>
+            <label className="erp-label">{STRINGS.common.phone}</label>
             <input
               type="text"
               value={clienteTelefono}
@@ -577,30 +656,135 @@ export const QuotationCreatePage: React.FC = () => {
         <div className="flex items-center justify-between pb-2" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
-              2. Conceptos Tarifarios & Servicios Cotizados
+              2. Conceptos Cotizados
             </h2>
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Cada concepto puede cotizarse de forma independiente en COP, USD o EUR.
-            </p>
           </div>
           <button onClick={handleAddItem} className="erp-btn-primary py-1 px-3 text-[11px]">
             <Plus className="w-3.5 h-3.5" />
-            <span>Agregar Concepto</span>
+            <span>{STRINGS.common.addConcept}</span>
           </button>
         </div>
 
-        <div className="erp-table-container">
+        {/* MOBILE CONCEPTS CARDS (< md) */}
+        <div className="md:hidden space-y-3">
+          {items.map((item, index) => (
+            <div
+              key={item.id}
+              className="p-3.5 rounded-xl border space-y-3"
+              style={{ backgroundColor: 'var(--surface-raised)', borderColor: 'var(--border-default)' }}
+            >
+              {/* Header row: Index & Delete */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold font-mono px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--surface-base)', color: 'var(--brand-orange-text)' }}>
+                  #{index + 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveItem(index)}
+                  className="erp-action-btn erp-action-btn-delete"
+                  title={STRINGS.common.delete}
+                  aria-label={STRINGS.common.delete}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Concept input */}
+              <div>
+                <label className="erp-label text-[9px] mb-1">{STRINGS.quotationCreate.conceptName} *</label>
+                <input
+                  type="text"
+                  list={`concepts-list-m-${index}`}
+                  value={item.concepto}
+                  onChange={(e) => handleItemChange(index, 'concepto', e.target.value)}
+                  className="erp-input font-bold uppercase text-xs"
+                  placeholder={STRINGS.quotationCreate.placeholderTypeOrSelectConcept}
+                />
+                <datalist id={`concepts-list-m-${index}`}>
+                  {billingConcepts.map((bc) => (
+                    <option key={bc.id} value={bc.codigo}>
+                      {bc.nombre}
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+
+              {/* Quantities & Currency */}
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="erp-label text-[9px] mb-1">{STRINGS.quotationCreate.quantity}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.cantidad}
+                    onChange={(e) => handleItemChange(index, 'cantidad', parseFloat(e.target.value) || 1)}
+                    className="erp-input text-center font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="erp-label text-[9px] mb-1">{STRINGS.quotationCreate.currency}</label>
+                  <select
+                    value={item.moneda || 'USD'}
+                    onChange={(e) => handleItemChange(index, 'moneda', e.target.value)}
+                    className="erp-select text-center font-mono font-bold text-xs"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="COP">COP</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="erp-label text-[9px] mb-1">{STRINGS.quotationCreate.unitPrice}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={item.valor_unitario}
+                    onChange={(e) => handleItemChange(index, 'valor_unitario', parseFloat(e.target.value) || 0)}
+                    className="erp-input text-right font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* IVA and Total Breakdown */}
+              <div className="grid grid-cols-2 gap-2 pt-2 items-center" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                <div>
+                  <label className="erp-label text-[9px] mb-0.5">{STRINGS.common.vat} ({item.moneda || 'USD'})</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={item.iva}
+                    onChange={(e) => handleItemChange(index, 'iva', parseFloat(e.target.value) || 0)}
+                    className="erp-input text-right font-mono text-xs"
+                  />
+                </div>
+                <div className="text-right">
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.total}</span>
+                  <div className="font-mono font-bold text-sm" style={{ color: 'var(--brand-orange-text)' }}>
+                    {item.moneda || 'USD'} {item.total.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                    Sub: {item.subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* DESKTOP TABLE (>= md) */}
+        <div className="hidden md:block erp-table-container">
           <table className="erp-table">
             <thead>
               <tr>
-                <th className="erp-th text-center w-12">Cant</th>
-                <th className="erp-th text-left">Concepto / Servicio</th>
-                <th className="erp-th text-center w-24">Moneda</th>
-                <th className="erp-th text-right w-28">Vr. Unitario</th>
-                <th className="erp-th text-center w-20">% Dto</th>
-                <th className="erp-th text-right w-32">Subtotal</th>
-                <th className="erp-th text-right w-28">IVA</th>
-                <th className="erp-th text-right w-32">Total</th>
+                <th className="erp-th text-center w-12">{STRINGS.quotationCreate.quantity}</th>
+                <th className="erp-th text-left">{STRINGS.quotationCreate.conceptName}</th>
+                <th className="erp-th text-center w-24">{STRINGS.quotationCreate.currency}</th>
+                <th className="erp-th text-right w-28">{STRINGS.quotationCreate.unitPrice}</th>
+                <th className="erp-th text-right w-32">{STRINGS.common.subtotal}</th>
+                <th className="erp-th text-right w-28">{STRINGS.common.vat}</th>
+                <th className="erp-th text-right w-32">{STRINGS.common.total}</th>
                 <th className="erp-th text-center w-10"></th>
               </tr>
             </thead>
@@ -626,7 +810,7 @@ export const QuotationCreatePage: React.FC = () => {
                       value={item.concepto}
                       onChange={(e) => handleItemChange(index, 'concepto', e.target.value)}
                       className="erp-input font-bold uppercase text-xs"
-                      placeholder="Selecciona o escribe el concepto..."
+                      placeholder={STRINGS.quotationCreate.placeholderTypeOrSelectConcept}
                     />
                     <datalist id={`concepts-list-${index}`}>
                       {billingConcepts.map((bc) => (
@@ -662,18 +846,6 @@ export const QuotationCreatePage: React.FC = () => {
                     />
                   </td>
 
-                  {/* DESCUENTO */}
-                  <td className="erp-td text-center">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={item.porcentaje_descuento}
-                      onChange={(e) => handleItemChange(index, 'porcentaje_descuento', parseFloat(e.target.value) || 0)}
-                      className="erp-input p-1 text-center font-mono w-16 text-xs"
-                    />
-                  </td>
-
                   {/* SUBTOTAL (2 DECIMALES) */}
                   <td className="erp-td text-right font-mono font-semibold" style={{ color: 'var(--text-secondary)' }}>
                     <span className="text-[10px] text-muted mr-1">{item.moneda || 'USD'}</span>
@@ -704,7 +876,7 @@ export const QuotationCreatePage: React.FC = () => {
                     <button
                       onClick={() => handleRemoveItem(index)}
                       className="erp-icon-btn hover:text-rose-500"
-                      title="Eliminar fila"
+                      title={STRINGS.quotationCreate.deleteRowTitle}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -721,11 +893,8 @@ export const QuotationCreatePage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--brand-orange-text)' }}>
-              <Coins className="w-4 h-4" /> 3. Normalización Multimoneda & Tasa de Cambio (TRM)
+              3. Tasa de Cambio
             </h2>
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Selecciona mediante las casillas en qué monedas deseas normalizar los valores totales (en 1, en 2 o en las 3).
-            </p>
           </div>
 
           {/* CHECKBOXES DE MONEDAS A MOSTRAR */}
@@ -759,9 +928,8 @@ export const QuotationCreatePage: React.FC = () => {
           <div className="erp-card-subtle p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--brand-orange-text)' }}>
-                <TrendingUp className="w-4 h-4" /> Tasas de Cambio de Referencia (TRM en Pesos - COP)
+                <TrendingUp className="w-4 h-4" /> Tasas de Cambio de Referencia
               </span>
-              <span className="text-[10px] text-muted font-mono hidden sm:inline">Tasa COP = 1.00 (Base)</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
@@ -769,7 +937,7 @@ export const QuotationCreatePage: React.FC = () => {
               {(monedasMostrar.includes('USD') || items.some(i => i.moneda === 'USD')) && (
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="erp-label mb-0">TRM USD (Tasa de cambio Dólar a Pesos) *</label>
+                    <label className="erp-label mb-0">{STRINGS.quotationCreate.trmUsdLabel}</label>
                     <span className="text-[10px] font-mono text-muted">1 USD = ${trmUsd.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} COP</span>
                   </div>
                   <div className="relative">
@@ -781,7 +949,7 @@ export const QuotationCreatePage: React.FC = () => {
                       value={trmUsd}
                       onChange={(e) => setTrmUsd(parseFloat(e.target.value) || 0)}
                       className="erp-input pl-9 font-mono font-bold text-xs"
-                      placeholder="Ej: 4150.00"
+                      placeholder={STRINGS.quotationCreate.placeholderTrmUsd}
                       required
                     />
                   </div>
@@ -792,7 +960,7 @@ export const QuotationCreatePage: React.FC = () => {
               {(monedasMostrar.includes('EUR') || items.some(i => i.moneda === 'EUR')) && (
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="erp-label mb-0">TRM EUR (Tasa de cambio Euro a Pesos) *</label>
+                    <label className="erp-label mb-0">{STRINGS.quotationCreate.trmEurLabel}</label>
                     <span className="text-[10px] font-mono text-muted">1 EUR = ${trmEur.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} COP</span>
                   </div>
                   <div className="relative">
@@ -804,7 +972,7 @@ export const QuotationCreatePage: React.FC = () => {
                       value={trmEur}
                       onChange={(e) => setTrmEur(parseFloat(e.target.value) || 0)}
                       className="erp-input pl-9 font-mono font-bold text-xs"
-                      placeholder="Ej: 4500.00"
+                      placeholder={STRINGS.quotationCreate.placeholderTrmEur}
                       required
                     />
                   </div>
@@ -829,34 +997,24 @@ export const QuotationCreatePage: React.FC = () => {
               >
                 <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                   <span className="font-bold text-xs uppercase flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-                    Totalización en {curr}
+                    Valor en {curr}
                   </span>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                      curr === 'USD'
-                        ? 'bg-orange-500/10 text-orange-400 border border-orange-500/30'
-                        : curr === 'COP'
-                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                        : 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
-                    }`}
-                  >
-                    {curr === 'COP' ? 'Tasa 1:1' : `TRM: $${(curr === 'USD' ? trmUsd : trmEur).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                  </span>
+
                 </div>
 
                 <div className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
-                  <span>Subtotal:</span>
-                  <span className="font-semibold">{curr} {tot.subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>{STRINGS.quotationCreate.subtotalSummary}</span>
+                  <span className="font-semibold">{tot.subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
 
                 <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
-                  <span>Total IVA:</span>
-                  <span className="font-semibold">{curr} {tot.total_iva.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>{STRINGS.quotationCreate.vatSummary}</span>
+                  <span className="font-semibold">{tot.total_iva.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
 
                 <div className="flex justify-between font-bold text-sm pt-2 border-t" style={{ borderColor: 'var(--border-subtle)', color: 'var(--brand-orange)' }}>
-                  <span>TOTAL COTIZACIÓN:</span>
-                  <span>{curr} {tot.total.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>{STRINGS.quotationCreate.totalSummary}</span>
+                  <span>{tot.total.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               </div>
             );
@@ -869,16 +1027,14 @@ export const QuotationCreatePage: React.FC = () => {
         <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
           4. Observaciones Operativas de la Cotización
         </h2>
+        <label className="erp-label">{STRINGS.common.notes}</label>
         <textarea
           rows={3}
           value={observaciones}
           onChange={(e) => setObservaciones(e.target.value)}
-          placeholder="Ej: EXP AEREA BOG - GDL 1 CAJA 25 KG IMO 9 UN3082 DIM: 42x40x50 cm"
+          placeholder={STRINGS.quotationCreate.notesPlaceholder}
           className="erp-textarea font-mono uppercase"
         />
-        <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          Esta descripción aparecerá en el recuadro "OBSERVACIONES" de la cotización comercial emitida al cliente.
-        </p>
       </div>
     </div>
   );

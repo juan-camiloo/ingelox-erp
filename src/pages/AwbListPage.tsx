@@ -18,6 +18,7 @@ import type { AirWaybill, HouseAwb } from '../types/awb';
 import { useAwbExcelGenerator } from '../hooks/useAwbExcelGenerator';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { buildAwbHtml } from '../templates/awbPdfTemplate';
+import { WaybillCard } from '../components/common/WaybillCard';
 import { STRINGS } from '../constants/strings';
 
 export default function AwbListPage() {
@@ -52,13 +53,13 @@ export default function AwbListPage() {
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm('¿Estás seguro de eliminar este registro de Guía Aérea (AWB)?')) return;
+    if (!confirm(STRINGS.awb.confirmDeleteAwb)) return;
     await AwbService.deleteAwb(id);
     loadAwbs();
   };
 
-  const handleStatusChange = async (id: string, newStatus: 'borrador' | 'emitida' | 'anulada', e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleStatusChange = async (id: string, newStatus: 'borrador' | 'emitida' | 'anulada', e?: React.SyntheticEvent) => {
+    if (e) e.stopPropagation();
     await AwbService.updateAwbStatus(id, newStatus);
     loadAwbs();
   };
@@ -111,12 +112,12 @@ export default function AwbListPage() {
 
       {/* FILTER & SEARCH BAR */}
       <div className="erp-filter-bar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0">
           {(['all', 'emitida', 'borrador', 'anulada'] as const).map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all capitalize ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all capitalize shrink-0 ${
                 statusFilter === st ? 'erp-btn-primary' : 'erp-btn-secondary'
               }`}
             >
@@ -129,7 +130,7 @@ export default function AwbListPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="text"
-            placeholder="Buscar por guía, DO, remitente, ruta..."
+            placeholder={STRINGS.awb.searchPlaceholderList}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="erp-input pl-9 text-xs"
@@ -137,21 +138,98 @@ export default function AwbListPage() {
         </div>
       </div>
 
-      {/* TABLE */}
-      <div className="erp-card overflow-hidden">
+      {/* MOBILE AWB CARDS VIEW (< md) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="erp-card py-10 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
+            {STRINGS.awb.loadingAwbs}
+          </div>
+        ) : filteredAwbs.length === 0 ? (
+          <div className="erp-card p-10 text-center space-y-3">
+            <Plane className="w-8 h-8 mx-auto text-muted opacity-40" />
+            <p className="text-xs font-semibold text-muted">
+              {STRINGS.awb.emptyState}
+            </p>
+          </div>
+        ) : (
+          filteredAwbs.map((awb) => (
+            <WaybillCard
+              key={awb.id}
+              id={awb.id}
+              icon={Plane}
+              iconColorClass="text-sky-400"
+              documentNumber={awb.full_awb_number}
+              doNumber={awb.do_number}
+              subBadge={
+                awb.hawbs && awb.hawbs.length > 0
+                  ? {
+                      text: `${awb.hawbs.length} ${awb.hawbs.length === 1 ? STRINGS.awb.houseAwb : STRINGS.awb.multipleHouseAwbs}`,
+                      icon: Layers,
+                      colorClass: 'erp-badge-emerald',
+                    }
+                  : null
+              }
+              status={awb.status}
+              statusBadgeClass={
+                awb.status === 'emitida'
+                  ? 'erp-badge-emerald'
+                  : awb.status === 'anulada'
+                  ? 'erp-badge-danger'
+                  : 'erp-badge-orange'
+              }
+              onStatusChange={(newStatus) => handleStatusChange(awb.id, newStatus as any)}
+              statusOptions={[
+                { value: 'borrador', label: STRINGS.common.statusDraft },
+                { value: 'emitida', label: STRINGS.awb.statusIssued },
+                { value: 'anulada', label: STRINGS.awb.statusVoided },
+              ]}
+              shipperName={awb.shipper_name}
+              consigneeName={awb.consignee_name}
+              carrierLabel={STRINGS.awb.airline}
+              carrierName={awb.airline_name || '--'}
+              carrierDetail={awb.flight_number ? `${STRINGS.awb.flightPrefix} ${awb.flight_number}` : null}
+              routeOrigin={awb.origin_airport_code}
+              routeDestination={awb.dest_airport_code}
+              dateLabel={STRINGS.awb.colFlightDate}
+              dateValue={awb.flight_date}
+              cargoLabel={STRINGS.awb.colCargoPieces}
+              cargoValue={`${awb.cargo?.pieces ? `${awb.cargo.pieces} pzs` : '--'} • ${awb.cargo?.gross_weight ? `${awb.cargo.gross_weight} kg` : '--'}`}
+              footerInfo={
+                awb.hawbs && awb.hawbs.length > 0
+                  ? `${awb.hawbs.length} ${STRINGS.awb.multipleHouseAwbs}`
+                  : STRINGS.awb.directMaster
+              }
+              onClick={() => navigate(`/awb/new?id=${awb.id}`)}
+              actions={{
+                onPreview: () => {
+                  setPreviewAwb(awb);
+                  setPreviewHawb(null);
+                },
+                onPrint: (e?: any) => handlePrintPdf(awb, undefined, undefined, e),
+                onExcel: () => exportAwbToExcel(awb),
+                onEdit: () => navigate(`/awb/new?id=${awb.id}`),
+                onDelete: (e?: any) => handleDelete(awb.id, e),
+              }}
+            />
+          ))
+        )}
+      </div>
+
+      {/* TABLE (Desktop >= md) */}
+      <div className="hidden md:block erp-card overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
-            Cargando guías aéreas...
+            {STRINGS.awb.loadingAwbs}
           </div>
         ) : filteredAwbs.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <Plane className="w-10 h-10 mx-auto text-muted opacity-40" />
             <p className="text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              No se encontraron guías aéreas registradas
+              {STRINGS.awb.emptyState}
             </p>
             <button onClick={() => navigate('/awb/new')} className="erp-btn-primary mx-auto text-xs">
               <Plus className="w-4 h-4" />
-              <span>Emitir Primera Guía</span>
+              <span>{STRINGS.awb.newAwb}</span>
             </button>
           </div>
         ) : (
@@ -159,13 +237,13 @@ export default function AwbListPage() {
             <table className="erp-table">
               <thead>
                 <tr>
-                  <th>No. Guía</th>
+                  <th>{STRINGS.awb.awbNumber}</th>
                   <th>DO</th>
-                  <th>Aerolínea / Ruta</th>
-                  <th>Remitente & Consignatario</th>
-                  <th>Tarifa</th>
-                  <th>Estado</th>
-                  <th className="text-right">Acciones</th>
+                  <th>{STRINGS.awb.airlineName}</th>
+                  <th>{STRINGS.operations.colParties}</th>
+                  <th>{STRINGS.awb.rateCharge}</th>
+                  <th>{STRINGS.common.status}</th>
+                  <th className="text-right">{STRINGS.common.actions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -233,9 +311,9 @@ export default function AwbListPage() {
                         }`}
                         style={{ border: 'none', outline: 'none' }}
                       >
-                        <option value="borrador">Borrador</option>
-                        <option value="emitida">Emitida</option>
-                        <option value="anulada">Anulada</option>
+                        <option value="borrador">{STRINGS.common.statusDraft}</option>
+                        <option value="emitida">{STRINGS.awb.statusIssued}</option>
+                        <option value="anulada">{STRINGS.awb.statusVoided}</option>
                       </select>
                     </td>
 
@@ -248,8 +326,8 @@ export default function AwbListPage() {
                             setPreviewHawb(null);
                           }}
                           className="erp-icon-btn"
-                          title="Vista Previa de Guía"
-                          aria-label="Vista Previa"
+                          title={STRINGS.common.preview}
+                          aria-label={STRINGS.common.preview}
                         >
                           <Eye className="w-4 h-4 text-sky-500" />
                         </button>
@@ -258,8 +336,8 @@ export default function AwbListPage() {
                         <button
                           onClick={() => handlePrintPdf(awb)}
                           className="erp-icon-btn"
-                          title="Exportar PDF"
-                          aria-label="Imprimir PDF"
+                          title={STRINGS.common.exportPdf}
+                          aria-label={STRINGS.common.exportPdf}
                         >
                           <Printer className="w-4 h-4 text-indigo-500" />
                         </button>
@@ -269,8 +347,8 @@ export default function AwbListPage() {
                           onClick={() => exportAwbToExcel(awb)}
                           disabled={isExporting}
                           className="erp-icon-btn"
-                          title="Exportar Excel"
-                          aria-label="Exportar Excel"
+                          title={STRINGS.common.exportExcel}
+                          aria-label={STRINGS.common.exportExcel}
                         >
                           <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
                         </button>
@@ -279,8 +357,8 @@ export default function AwbListPage() {
                         <button
                           onClick={() => navigate(`/awb/new?id=${awb.id}`)}
                           className="erp-icon-btn"
-                          title="Editar Guía"
-                          aria-label="Editar"
+                          title={STRINGS.awb.editAwb}
+                          aria-label={STRINGS.common.edit}
                         >
                           <Edit className="w-4 h-4" />
                         </button>
@@ -289,8 +367,8 @@ export default function AwbListPage() {
                         <button
                           onClick={(e) => handleDelete(awb.id, e)}
                           className="erp-icon-btn text-rose-500 hover:text-rose-600"
-                          title="Eliminar Guía"
-                          aria-label="Eliminar"
+                          title={STRINGS.common.delete}
+                          aria-label={STRINGS.common.delete}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -368,7 +446,7 @@ export default function AwbListPage() {
                   className="erp-btn-primary text-xs"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>{STRINGS.awb.printPdf}</span>
+                  <span>{STRINGS.common.printPdf}</span>
                 </button>
 
                 <button
@@ -383,7 +461,7 @@ export default function AwbListPage() {
                 <button
                   onClick={() => setPreviewAwb(null)}
                   className="erp-icon-btn ml-1"
-                  aria-label="Cerrar modal"
+                  aria-label={STRINGS.common.closeModalAria}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -393,9 +471,9 @@ export default function AwbListPage() {
             {/* Modal Body iframe */}
             <div className="flex-1 overflow-auto p-4 bg-slate-100 dark:bg-slate-900 flex justify-center">
               <iframe
-                title="AWB Preview"
+                title={STRINGS.common.preview}
                 srcDoc={buildAwbHtml(previewAwb, previewHawb || undefined, selectedCopy)}
-                className="w-full max-w-[840px] h-[780px] bg-white shadow-xl border rounded"
+                className="w-full max-w-[840px] h-[55vh] sm:h-[780px] bg-white shadow-xl border rounded"
               />
             </div>
           </div>

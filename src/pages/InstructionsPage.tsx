@@ -8,7 +8,7 @@ import {
   Eye,
   Edit2,
   Trash2,
-  ArrowRight,
+  Truck,
 } from 'lucide-react';
 import type { ShippingInstruction } from '../types/commercial';
 import { ShippingInstructionService } from '../services/commercialService';
@@ -16,6 +16,7 @@ import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildInstructionHtml } from '../templates/instructionPdfTemplate';
 import { MarqueeText } from '../components/common/MarqueeText';
+import { STRINGS } from '../constants/strings';
 
 export const InstructionsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -92,9 +93,9 @@ export const InstructionsPage: React.FC = () => {
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="erp-page-title">Instrucciones de Embarque</h1>
+          <h1 className="erp-page-title">{STRINGS.instructions.title}</h1>
           <p className="erp-page-subtitle">
-            Gestión de instrucciones operativas de despacho y transporte.
+            {STRINGS.instructions.subtitle}
           </p>
         </div>
 
@@ -104,7 +105,7 @@ export const InstructionsPage: React.FC = () => {
             className="erp-btn-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>Nueva Instrucción</span>
+            <span>{STRINGS.instructions.newInstruction}</span>
           </button>
         </div>
       </div>
@@ -118,7 +119,7 @@ export const InstructionsPage: React.FC = () => {
           />
           <input
             type="text"
-            placeholder="Buscar por número DO, cliente o asesor comercial..."
+            placeholder={STRINGS.instructions.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="erp-search-input"
@@ -126,26 +127,160 @@ export const InstructionsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* TABLA DE INSTRUCCIONES */}
-      <div className="erp-table-container">
+      {/* MOBILE CARDS VIEW (< md) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="erp-card py-12 text-center" style={{ color: 'var(--text-muted)' }}>
+            {STRINGS.common.loading}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="erp-card py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            {STRINGS.instructions.emptyState}
+          </div>
+        ) : (
+          filtered.map((inst) => (
+            <div
+              key={inst.id}
+              className="erp-card erp-card-interactive p-4 space-y-3"
+              onClick={() => navigate(`/instructions/new?id=${inst.id}`)}
+            >
+              {/* Header: DO, via and status selector */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-sm" style={{ color: 'var(--brand-orange)' }}>
+                    {inst.do_number}
+                  </div>
+                  <div className="text-[10px] font-sans font-medium uppercase" style={{ color: 'var(--text-muted)' }}>
+                    {inst.via} · {inst.modalidad || 'General'}
+                  </div>
+                </div>
+
+                <div onClick={(e) => e.stopPropagation()}>
+                  <select
+                    value={inst.estado}
+                    onChange={(e) => handleChangeStatus(inst, e.target.value as 'borrador' | 'finalizada')}
+                    className="erp-select text-[11px] py-1 px-2 font-bold w-auto"
+                  >
+                    <option value="borrador">{STRINGS.common.statusDraft}</option>
+                    <option value="finalizada">{STRINGS.instructionCreate.statusFinished}</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Client & Route */}
+              <div className="space-y-0.5">
+                <div className="font-semibold text-xs truncate" style={{ color: 'var(--text-primary)' }}>
+                  {inst.cliente}
+                </div>
+                {inst.ruta && (
+                  <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                    {STRINGS.instructions.routePrefix} {inst.ruta}
+                  </div>
+                )}
+              </div>
+
+              {/* Commercial & Created Date */}
+              <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                <div>
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.instructions.colCommercial}</span>
+                  <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                    {inst.comercial || '--'}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.instructions.colCreationDate}</span>
+                  <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {inst.fecha_creacion}
+                  </div>
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <div
+                className="flex items-center justify-between gap-1 pt-2"
+                style={{ borderTop: '1px solid var(--border-subtle)' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="text-[10px] text-muted truncate">
+                  {STRINGS.instructions.offerPrefix} {inst.oferta || '--'}
+                </div>
+                <div className="erp-action-group">
+                  <button
+                    onClick={() => handlePreviewPdf(inst)}
+                    title={STRINGS.instructions.previewTooltip}
+                    className="erp-action-btn erp-action-btn-view"
+                    aria-label={STRINGS.instructions.previewTooltip}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handlePrintPdf(inst)}
+                    title={STRINGS.common.printPdf}
+                    className="erp-action-btn erp-action-btn-print"
+                    aria-label={STRINGS.common.printPdf}
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleExportExcel(inst)}
+                    disabled={isExporting}
+                    title={STRINGS.common.exportExcel}
+                    className="erp-action-btn erp-action-btn-excel"
+                    aria-label={STRINGS.common.exportExcel}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => navigate(`/shipments/new?instructionId=${inst.id}`)}
+                    title={STRINGS.common.generateShipment}
+                    className="erp-action-btn erp-action-btn-flow"
+                    aria-label={STRINGS.common.generateShipment}
+                  >
+                    <Truck className="w-3.5 h-3.5 text-[#ff6600]" />
+                  </button>
+                  <button
+                    onClick={() => navigate(`/instructions/new?id=${inst.id}`)}
+                    title={STRINGS.instructions.editTooltip}
+                    className="erp-action-btn erp-action-btn-edit"
+                    aria-label={STRINGS.common.edit}
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(inst)}
+                    title={STRINGS.instructions.deleteTooltip}
+                    className="erp-action-btn erp-action-btn-delete"
+                    aria-label={STRINGS.common.delete}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* TABLA DE INSTRUCCIONES (Desktop >= md) */}
+      <div className="hidden md:block erp-table-container">
         <table className="erp-table">
           <thead>
             <tr>
-              <th className="erp-th">Detalle DO</th>
-              <th className="erp-th">Fecha Creación</th>
-              <th className="erp-th">Cliente / Empresa</th>
-              <th className="erp-th">Comercial / Cotización</th>
-              <th className="erp-th">Vía & Modalidad</th>
-              <th className="erp-th">Ruta</th>
-              <th className="erp-th">Estado</th>
-              <th className="erp-th text-right">Acciones & Documentos</th>
+              <th className="erp-th">{STRINGS.instructions.colDo}</th>
+              <th className="erp-th">{STRINGS.common.creationDate}</th>
+              <th className="erp-th">{STRINGS.common.client}</th>
+              <th className="erp-th">{STRINGS.instructionCreate.commercial}</th>
+              <th className="erp-th">{STRINGS.instructionCreate.modality}</th>
+              <th className="erp-th">{STRINGS.common.route}</th>
+              <th className="erp-th">{STRINGS.common.status}</th>
+              <th className="erp-th text-right">{STRINGS.common.actions}</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
                 <td colSpan={8} className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-                  Cargando instrucciones de embarque...
+                  {STRINGS.common.loading}
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
@@ -195,58 +330,58 @@ export const InstructionsPage: React.FC = () => {
                         color: inst.estado === 'finalizada' ? '#10b981' : '#f97316'
                       }}
                     >
-                      <option value="borrador">Borrador</option>
-                      <option value="finalizada">Finalizada</option>
+                      <option value="borrador">{STRINGS.common.statusDraft}</option>
+                      <option value="finalizada">{STRINGS.instructionCreate.statusFinished}</option>
                     </select>
                   </td>
                   <td className="erp-td text-right whitespace-nowrap">
                     <div className="erp-action-group">
                       <button
                         onClick={() => handlePreviewPdf(inst)}
-                        title="Vista previa del documento PDF"
+                        title={STRINGS.instructions.previewTooltip}
                         className="erp-action-btn erp-action-btn-view"
-                        aria-label="Vista previa"
+                        aria-label={STRINGS.instructions.previewTooltip}
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => navigate(`/instructions/new?id=${inst.id}`)}
-                        title="Editar instrucción"
+                        title={STRINGS.instructions.editTooltip}
                         className="erp-action-btn erp-action-btn-edit"
-                        aria-label="Editar instrucción"
+                        aria-label={STRINGS.instructions.editTooltip}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handlePrintPdf(inst)}
-                        title=" Exportar a PDF"
+                        title={STRINGS.common.printPdf}
                         className="erp-action-btn erp-action-btn-print"
-                        aria-label="Imprimir PDF"
+                        aria-label={STRINGS.common.printPdf}
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleExportExcel(inst)}
                         disabled={isExporting}
-                        title="Exportar Excel"
+                        title={STRINGS.common.exportExcel}
                         className="erp-action-btn erp-action-btn-excel"
-                        aria-label="Exportar Excel"
+                        aria-label={STRINGS.common.exportExcel}
                       >
                         <FileSpreadsheet className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => navigate(`/shipments/new?instructionId=${inst.id}`)}
-                        title="Abrir / Crear Embarque en Tráfico con estos datos"
+                        title={STRINGS.common.generateShipment}
                         className="erp-action-btn erp-action-btn-flow"
-                        aria-label="Abrir en Tráfico"
+                        aria-label={STRINGS.common.generateShipment}
                       >
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <Truck className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDelete(inst)}
-                        title="Eliminar instrucción"
+                        title={STRINGS.instructions.deleteTooltip}
                         className="erp-action-btn erp-action-btn-delete"
-                        aria-label="Eliminar"
+                        aria-label={STRINGS.common.delete}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

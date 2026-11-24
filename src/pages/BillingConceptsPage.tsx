@@ -13,6 +13,7 @@ import {
 import type { BillingConcept } from '../types/commercial';
 import { BillingConceptService } from '../services/commercialService';
 import { MarqueeText } from '../components/common/MarqueeText';
+import { STRINGS } from '../constants/strings';
 
 export const BillingConceptsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -127,15 +128,15 @@ export const BillingConceptsPage: React.FC = () => {
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="erp-page-title">Conceptos de Facturación</h1>
+          <h1 className="erp-page-title">{STRINGS.billingConcepts.title}</h1>
           <p className="erp-page-subtitle">
-            Catálogo de tarifas, servicios de transporte y recargos operativos.
+            {STRINGS.billingConcepts.subtitle}
           </p>
         </div>
 
         <button onClick={handleOpenCreateModal} className="erp-btn-primary shrink-0 self-start sm:self-auto">
           <Plus className="w-4 h-4" />
-          <span>Nuevo Concepto</span>
+          <span>{STRINGS.billingConcepts.newConcept}</span>
         </button>
       </div>
 
@@ -148,7 +149,7 @@ export const BillingConceptsPage: React.FC = () => {
           />
           <input
             type="text"
-            placeholder="Buscar por código (ej. IN - FLETE) o descripción..."
+            placeholder={STRINGS.billingConcepts.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="erp-search-input"
@@ -156,25 +157,92 @@ export const BillingConceptsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* TABLA DE CONCEPTOS */}
-      <div className="erp-table-container">
+      {/* VISTA MÓVIL (TARJETAS) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="erp-card text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
+            Cargando catálogo de conceptos...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="erp-card text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
+            No hay conceptos que coincidan con la búsqueda.
+          </div>
+        ) : (
+          filtered.map((item) => (
+            <div key={item.id} className="erp-card space-y-3 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <span className="font-mono font-bold text-xs" style={{ color: 'var(--brand-orange)' }}>
+                    {item.codigo}
+                  </span>
+                  <h3 className="font-semibold text-sm mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                    {item.nombre}
+                  </h3>
+                </div>
+                <div className="erp-action-group shrink-0">
+                  <button
+                    onClick={() => handleOpenEditModal(item)}
+                    className="erp-action-btn erp-action-btn-edit"
+                    title={STRINGS.billingConcepts.editConceptTooltip}
+                    aria-label={STRINGS.common.edit}
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteConcept(item)}
+                    className="erp-action-btn erp-action-btn-delete"
+                    title={STRINGS.common.deleteConceptTooltip}
+                    aria-label={STRINGS.common.delete}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
+                <span className="erp-badge-slate">{item.categoria || 'General'}</span>
+                {item.aplica_iva ? (
+                  <span className="erp-badge-orange">{STRINGS.common.vat} ({item.porcentaje_iva}%)</span>
+                ) : (
+                  <span className="erp-badge-emerald">{STRINGS.billingConcepts.badgeNoVat}</span>
+                )}
+                <span className="font-mono font-bold px-2 py-0.5 rounded text-[11px] bg-black/5 dark:bg-white/5">
+                  {item.moneda_default}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <span style={{ color: 'var(--text-muted)' }}>{STRINGS.billingConcepts.suggestedRatePrefix}</span>
+                <span className="font-mono font-bold" style={{ color: 'var(--text-primary)' }}>
+                  {item.valor_sugerido
+                    ? `${item.moneda_default} ${item.valor_sugerido.toLocaleString('es-CO')}`
+                    : '--'}
+                </span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* TABLA DE CONCEPTOS (ESCRITORIO) */}
+      <div className="hidden md:block erp-table-container">
         <table className="erp-table">
           <thead>
             <tr>
-              <th className="erp-th">Código de Servicio</th>
-              <th className="erp-th">Descripción del Concepto</th>
-              <th className="erp-th">Categoría</th>
-              <th className="erp-th">IVA Aplicable</th>
-              <th className="erp-th">Moneda Default</th>
-              <th className="erp-th text-right">Tarifa Sugerida</th>
-              <th className="erp-th text-right">Acción</th>
+              <th className="erp-th">{STRINGS.billingConcepts.colCode}</th>
+              <th className="erp-th">{STRINGS.billingConcepts.colName}</th>
+              <th className="erp-th">{STRINGS.billingConcepts.colCategory}</th>
+              <th className="erp-th">{STRINGS.common.vat}</th>
+              <th className="erp-th">{STRINGS.billingConcepts.colDefaultCurrency}</th>
+              <th className="erp-th text-right">{STRINGS.billingConcepts.colDefaultRate}</th>
+              <th className="erp-th text-right">{STRINGS.common.actions}</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
                 <td colSpan={7} className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-                  Cargando catálogo de conceptos...
+                  {STRINGS.common.loading}
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
@@ -205,9 +273,9 @@ export const BillingConceptsPage: React.FC = () => {
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     {item.aplica_iva ? (
-                      <span className="erp-badge-orange">IVA {item.porcentaje_iva}%</span>
+                      <span className="erp-badge-orange">{STRINGS.common.vat}</span>
                     ) : (
-                      <span className="erp-badge-emerald">Exento (0%)</span>
+                      <span className="erp-badge-emerald">{STRINGS.billingConcepts.badgeNoVat}</span>
                     )}
                   </td>
                   <td className="erp-td font-mono font-bold whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
@@ -223,16 +291,16 @@ export const BillingConceptsPage: React.FC = () => {
                       <button
                         onClick={() => handleOpenEditModal(item)}
                         className="erp-action-btn erp-action-btn-edit"
-                        title="Editar concepto"
-                        aria-label="Editar"
+                        title={STRINGS.billingConcepts.editConceptTooltip}
+                        aria-label={STRINGS.common.edit}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDeleteConcept(item)}
                         className="erp-action-btn erp-action-btn-delete"
-                        title="Eliminar concepto del catálogo"
-                        aria-label="Eliminar"
+                        title={STRINGS.billingConcepts.deleteFromCatalogTooltip}
+                        aria-label={STRINGS.common.delete}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -262,7 +330,7 @@ export const BillingConceptsPage: React.FC = () => {
               <button
                 onClick={() => setShowModal(false)}
                 className="erp-icon-btn"
-                aria-label="Cerrar modal"
+                aria-label={STRINGS.common.closeModalAria}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -271,10 +339,10 @@ export const BillingConceptsPage: React.FC = () => {
             <form onSubmit={handleSaveConcept} className="flex-1 flex flex-col min-h-0 overflow-hidden">
               <div className="erp-modal-body space-y-4">
                 <div>
-                <label className="erp-label">Código Oficial (Prefijo IN - )</label>
+                <label className="erp-label">{STRINGS.billingConcepts.prefixInputLabel}</label>
                 <input
                   type="text"
-                  placeholder="Ej: IN - FLETE AÉREO INTERNACIONAL"
+                  placeholder={STRINGS.billingConcepts.placeholderPrefix}
                   value={codigo}
                   onChange={(e) => setCodigo(e.target.value)}
                   required
@@ -283,10 +351,10 @@ export const BillingConceptsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="erp-label">Nombre Comercial del Servicio</label>
+                <label className="erp-label">{STRINGS.billingConcepts.colName}</label>
                 <input
                   type="text"
-                  placeholder="Ej: Flete Aéreo Internacional de Exportación"
+                  placeholder={STRINGS.billingConcepts.placeholderConceptName}
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
                   required
@@ -296,40 +364,40 @@ export const BillingConceptsPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="erp-label">Categoría Operativa</label>
+                  <label className="erp-label">{STRINGS.billingConcepts.colCategory}</label>
                   <select
                     value={categoria}
                     onChange={(e) => setCategoria(e.target.value)}
                     className="erp-select"
                   >
-                    <option value="Flete">Flete</option>
-                    <option value="Terrestre">Terrestre</option>
-                    <option value="Portuario/Aeroportuario">Portuario/Aeroportuario</option>
-                    <option value="Documental">Documental</option>
-                    <option value="Aduana">Aduana</option>
-                    <option value="Seguridad">Seguridad</option>
-                    <option value="Recargo">Recargo</option>
-                    <option value="Agenciamiento">Agenciamiento</option>
+                    <option value="Flete">{STRINGS.billingConcepts.catFreight}</option>
+                    <option value="Terrestre">{STRINGS.common.transportLand}</option>
+                    <option value="Portuario/Aeroportuario">{STRINGS.billingConcepts.catPortAirport}</option>
+                    <option value="Documental">{STRINGS.billingConcepts.catDocumental}</option>
+                    <option value="Aduana">{STRINGS.billingConcepts.catCustoms}</option>
+                    <option value="Seguridad">{STRINGS.billingConcepts.catSecurity}</option>
+                    <option value="Recargo">{STRINGS.billingConcepts.catSurcharge}</option>
+                    <option value="Agenciamiento">{STRINGS.billingConcepts.catAgency}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="erp-label">Moneda Predeterminada</label>
+                  <label className="erp-label">{STRINGS.billingConcepts.defaultCurrencyLabel}</label>
                   <select
                     value={moneda}
                     onChange={(e) => setMoneda(e.target.value as any)}
                     className="erp-select font-mono"
                   >
-                    <option value="USD">USD — Dólares</option>
-                    <option value="COP">COP — Pesos Colombianos</option>
-                    <option value="EUR">EUR — Euros</option>
+                    <option value="USD">{STRINGS.billingConcepts.currUsd}</option>
+                    <option value="COP">{STRINGS.billingConcepts.currCop}</option>
+                    <option value="EUR">{STRINGS.billingConcepts.currEur}</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="erp-label">Tarifa Base Sugerida</label>
+                  <label className="erp-label">{STRINGS.billingConcepts.colDefaultRate}</label>
                   <input
                     type="number"
                     min={0}
@@ -341,7 +409,7 @@ export const BillingConceptsPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Porcentaje IVA (%)</label>
+                  <label className="erp-label">{STRINGS.common.vat}</label>
                   <input
                     type="number"
                     min={0}
@@ -365,11 +433,8 @@ export const BillingConceptsPage: React.FC = () => {
                     }}
                     className="rounded accent-[#F35815]"
                   />
-                  <span className="font-semibold">Aplica Impuesto al Valor Agregado (IVA)</span>
+                  <span className="font-semibold">{STRINGS.billingConcepts.appliesVatCheckbox}</span>
                 </label>
-                <p className="text-[10px] mt-1 pl-5" style={{ color: 'var(--text-muted)' }}>
-                  Los fletes internacionales suelen estar exentos (0%), mientras que gastos de manejo local y aduanero causan IVA del 19%.
-                </p>
               </div>
             </div>
 
@@ -380,7 +445,7 @@ export const BillingConceptsPage: React.FC = () => {
                 onClick={() => setShowModal(false)}
                 className="erp-btn-secondary"
               >
-                Cancelar
+                {STRINGS.common.cancel}
               </button>
               <button
                 type="submit"
@@ -388,7 +453,7 @@ export const BillingConceptsPage: React.FC = () => {
                 className="erp-btn-primary"
               >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'Guardando...' : 'Guardar Concepto'}</span>
+                <span>{saving ? STRINGS.common.saving : STRINGS.billingConcepts.saveConceptBtn}</span>
               </button>
             </div>
           </form>

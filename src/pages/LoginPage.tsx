@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { STRINGS } from '../constants/strings';
 
 const LOGIN_DRAFT_KEY = 'ingelox_login_draft';
 
@@ -100,7 +101,7 @@ export const LoginPage: React.FC = () => {
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setErrorMessage('Por favor ingresa tu correo corporativo.');
+      setErrorMessage(STRINGS.auth.emailRequired);
       return;
     }
 
@@ -115,7 +116,7 @@ export const LoginPage: React.FC = () => {
       });
 
       if (!rpcError && isAdmin === false) {
-        setErrorMessage('Acceso denegado: El correo no está registrado o no cuenta con permisos de administrador en Ingelox ERP.');
+        setErrorMessage(STRINGS.auth.accessDeniedMsg);
         setLoading(false);
         return;
       }
@@ -130,7 +131,7 @@ export const LoginPage: React.FC = () => {
           .maybeSingle();
 
         if (directProfile && (!directProfile.is_internal || directProfile.status === 'inactive')) {
-          setErrorMessage('Acceso denegado: El usuario no cuenta con permisos de administrador en Ingelox ERP.');
+          setErrorMessage(STRINGS.auth.accessDeniedProfile);
           setLoading(false);
           return;
         }
@@ -173,17 +174,17 @@ export const LoginPage: React.FC = () => {
 
         if (error) {
           if (error.message.includes('Signups not allowed for otp') || error.message.includes('User not found')) {
-            throw new Error('El correo ingresado no está registrado en el sistema.');
+            throw new Error(STRINGS.auth.emailNotRegistered);
           }
           throw error;
         }
       }
 
-      setInfoMessage(`Se ha enviado un código de acceso de 6 dígitos a ${cleanEmail}. Revisa tu bandeja de entrada o spam.`);
+      setInfoMessage(`${STRINGS.auth.codeSentTo} ${cleanEmail}. ${STRINGS.auth.checkInboxOrSpam}`);
       setStep('code');
     } catch (err: any) {
       console.error('Error enviando código OTP:', err);
-      setErrorMessage(err.message || 'Error al enviar código de acceso.');
+      setErrorMessage(err.message || STRINGS.auth.errorSendingCode);
     } finally {
       setLoading(false);
     }
@@ -200,7 +201,7 @@ export const LoginPage: React.FC = () => {
     const cleanToken = otpCode.trim();
 
     if (!cleanToken) {
-      setErrorMessage('Por favor ingresa el código de 6 dígitos.');
+      setErrorMessage(STRINGS.auth.codeRequired);
       return;
     }
 
@@ -213,7 +214,7 @@ export const LoginPage: React.FC = () => {
       });
 
       if (error) {
-        throw new Error('Código inválido o expirado. Verifica el código e intenta nuevamente.');
+        throw new Error(STRINGS.auth.invalidCode);
       }
 
       // Si verifyOtp fue exitoso, AuthContext procesa la sesión mediante onAuthStateChange.
@@ -221,7 +222,7 @@ export const LoginPage: React.FC = () => {
       // Si la cuenta es rechazada, AuthContext activará accessDeniedError.
     } catch (err: any) {
       console.error('Error verificando OTP:', err);
-      setErrorMessage(err.message || 'Error al validar código de verificación.');
+      setErrorMessage(err.message || STRINGS.auth.errorValidatingCode);
       setLoading(false);
     }
   };
@@ -245,26 +246,26 @@ export const LoginPage: React.FC = () => {
            style={{ backgroundColor: 'var(--surface-base)', border: '1px solid var(--border-default)', boxShadow: 'var(--shadow-overlay)' }}>
 
         {/* Header — franja navy de la marca */}
-        <div className="px-8 py-6 flex flex-col items-center text-center"
+        <div className="px-5 py-5 sm:px-8 sm:py-6 flex flex-col items-center text-center"
              style={{ backgroundColor: 'var(--sidebar-bg-deeper)', borderBottom: '1px solid var(--sidebar-border)' }}>
-          <div className="w-12 h-12 rounded-2xl mb-4 flex items-center justify-center"
+          <div className="w-12 h-12 rounded-2xl mb-3 sm:mb-4 flex items-center justify-center"
                style={{ background: 'linear-gradient(135deg, #F35815, #c2410c)', boxShadow: '0 6px 20px rgba(243,88,21,0.4)' }}>
             <PackageCheck className="w-7 h-7 text-white" />
           </div>
           <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-lg font-bold tracking-tight text-white">INGELOX ERP</h1>
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">{STRINGS.app.brandShort}</h1>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-md text-orange-300"
                   style={{ backgroundColor: 'rgba(243,88,21,0.2)', border: '1px solid rgba(243,88,21,0.35)' }}>
-              OPERATIVO
+              {STRINGS.auth.corporatePortal}
             </span>
           </div>
-          <p className="text-[12px]" style={{ color: 'var(--nav-text)' }}>
-            Centro de trabajo exclusivo para colaboradores internos
+          <p className="text-[11px] sm:text-[12px]" style={{ color: 'var(--nav-text)' }}>
+            {STRINGS.auth.portalSubtitle}
           </p>
         </div>
 
         {/* Body */}
-        <div className="px-8 py-7 space-y-5">
+        <div className="px-5 py-6 sm:px-8 sm:py-7 space-y-4 sm:space-y-5">
 
 
           {/* Error / Info */}
@@ -287,7 +288,7 @@ export const LoginPage: React.FC = () => {
           {step === 'email' ? (
             <form onSubmit={handleSendOtp} className="space-y-4">
               <div>
-                <label className="erp-label">Correo corporativo</label>
+                <label className="erp-label">{STRINGS.auth.corporateEmail}</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-disabled)' }} />
                   <input
@@ -296,23 +297,23 @@ export const LoginPage: React.FC = () => {
                     autoFocus
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tu@ingelox.com.co"
+                    placeholder={STRINGS.auth.emailPlaceholder}
                     className="erp-input pl-10 py-2.5 text-sm"
                   />
                 </div>
                 <p className="text-[11px] mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                  Te enviaremos un código de acceso de 6 dígitos.
+                  {STRINGS.auth.otpSentHint}
                 </p>
               </div>
               <button type="submit" disabled={loading} className="erp-btn-primary w-full py-2.5 text-sm">
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Verificando permisos...</span>
+                    <span>{STRINGS.auth.verifyingPermissions}</span>
                   </>
                 ) : (
                   <>
-                    <span>Solicitar Código OTP</span>
+                    <span>{STRINGS.auth.requestOtp}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -322,14 +323,14 @@ export const LoginPage: React.FC = () => {
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="erp-label mb-0">Código de 6 dígitos</label>
+                  <label className="erp-label mb-0">{STRINGS.auth.digitCode}</label>
                   <button
                     type="button"
                     onClick={handleChangeEmail}
                     className="text-[11px] font-semibold"
                     style={{ color: 'var(--brand-orange-text)' }}
                   >
-                    Cambiar correo
+                    {STRINGS.auth.changeEmail}
                   </button>
                 </div>
                 <div className="relative">
@@ -341,7 +342,7 @@ export const LoginPage: React.FC = () => {
                     maxLength={6}
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="· · · · · ·"
+                    placeholder={STRINGS.auth.codePlaceholder}
                     className="erp-input pl-10 py-2.5 text-sm font-mono tracking-[0.5em] text-center"
                   />
                 </div>
@@ -350,11 +351,11 @@ export const LoginPage: React.FC = () => {
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Verificando...</span>
+                    <span>{STRINGS.auth.verifying}</span>
                   </>
                 ) : (
                   <>
-                    <span>Ingresar</span>
+                    <span>{STRINGS.auth.enter}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -368,7 +369,7 @@ export const LoginPage: React.FC = () => {
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <RefreshCw className="w-3 h-3" />
-                  Reenviar código
+                  {STRINGS.auth.resendCode}
                 </button>
               </div>
             </form>
@@ -378,7 +379,7 @@ export const LoginPage: React.FC = () => {
         {/* Footer */}
         <div className="px-8 pb-6 pt-4 text-center" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            ¿Cliente?{' '}
+            {STRINGS.auth.clientQuestion}{' '}
             <a
               href="https://como-va-mi-carga.ingelox.com.co"
               target="_blank"
@@ -386,7 +387,7 @@ export const LoginPage: React.FC = () => {
               className="font-semibold underline-offset-2 hover:underline"
               style={{ color: 'var(--brand-orange-text)' }}
             >
-              Portal de Seguimiento
+              {STRINGS.common.trackingPortal}
             </a>
           </p>
         </div>

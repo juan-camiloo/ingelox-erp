@@ -79,7 +79,7 @@ function renderSingleAwbPage(
           </div>
           <div class="cell" style="width: 48%; text-align: center; vertical-align: middle; padding: 3px 4px;">
             <div style="font-size: 11pt; font-weight: bold; letter-spacing: 0.5px;">NOT NEGOTIABLE</div>
-            <div style="font-size: 8.5pt; font-weight: bold; color: #111;">${isHawb ? 'HOUSE AIR WAYBILL' : 'AIR WAYBILL'}</div>
+            <div style="font-size: 8.5pt; font-weight: bold; color: #111;">${isHawb ? 'HAWB' : 'MAWB'}</div>
           </div>
           <div class="cell" style="width: 27%; text-align: right; padding: 2.5px 5px;">
             <div class="lbl" style="text-align: right;">DOCUMENT NO.</div>
@@ -92,7 +92,7 @@ function renderSingleAwbPage(
           <div class="cell" style="width: 50%;">
             <div class="lbl">SHIPPER'S NAME AND ADDRESS</div>
             <div class="val-bold" style="font-size: 8.5pt;">${esc(shipperName)}</div>
-            <div class="val">NIT / Tax ID: ${esc(shipperNit || '')}</div>
+            <div class="val">Tax ID: ${esc(shipperNit || '')}</div>
             <div class="val">${esc(shipperAddr || '')} ${esc(shipperCity || '')}</div>
             <div class="val">Tel: ${esc(shipperPhone || '')}${shipperEmail ? ' | Email: ' + esc(shipperEmail) : ''}</div>
           </div>
@@ -328,7 +328,7 @@ function renderSingleAwbPage(
             <div class="lbl">EXECUTED ON (DATE)</div>
             <div class="val-bold" style="font-size: 8pt; margin-bottom: 3px;">${esc(awb.executed_date || '')}</div>
             <div class="lbl" style="margin-top: 2px;">SIGNATURE OF ISSUING CARRIER OR ITS AGENT</div>
-            <div class="val-bold" style="font-size: 8pt;">${esc(awb.carrier_signature || 'INGELOX S.A.S.')}</div>
+            <div class="val-bold" style="font-size: 5.8pt; line-height: 1.15; word-break: break-word;">${esc(awb.carrier_signature || 'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE')}</div>
           </div>
           <div class="cell" style="width: 27%;">
             <div class="lbl">AT (PLACE)</div>

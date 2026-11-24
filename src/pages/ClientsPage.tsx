@@ -18,6 +18,7 @@ import { ThirdPartyService } from '../services/commercialService';
 import type { ThirdParty } from '../types/commercial';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { PreviewPill } from '../components/common/PreviewPill';
+import { STRINGS } from '../constants/strings';
 
 interface CompanyWithStats extends Company {
   shipmentCount: number;
@@ -175,26 +176,26 @@ export const ClientsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="erp-page-title">Empresas del Portal de Seguimiento</h1>
+          <h1 className="erp-page-title">{STRINGS.clients.title}</h1>
           <p className="erp-page-subtitle">
-            Cuentas cliente vinculadas al portal de seguimiento de cargas.
+            {STRINGS.clients.subtitle}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center w-full sm:w-auto">
           <button
             onClick={fetchCompanies}
-            className="erp-btn-secondary"
+            className="erp-btn-secondary flex-1 sm:flex-initial"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refrescar</span>
+            <span>{STRINGS.common.refresh}</span>
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="erp-btn-primary"
+            className="erp-btn-primary flex-1 sm:flex-initial"
           >
             <Plus className="w-4 h-4" />
-            <span>Nueva Empresa</span>
+            <span>{STRINGS.clients.newClient}</span>
           </button>
         </div>
       </div>
@@ -210,7 +211,7 @@ export const ClientsPage: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar empresa por nombre, NIT o correo..."
+            placeholder={STRINGS.clients.searchPlaceholder}
             className="erp-search-input"
           />
         </div>
@@ -220,7 +221,7 @@ export const ClientsPage: React.FC = () => {
       {loading ? (
         <div className="py-20 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
           <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--brand-orange)' }} />
-          <span>Cargando empresas...</span>
+          <span>{STRINGS.common.loading}</span>
         </div>
       ) : filteredCompanies.length === 0 ? (
         <div
@@ -252,7 +253,7 @@ export const ClientsPage: React.FC = () => {
                   >
                     <Building2 className="w-5 h-5" />
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs shrink-0">
+                  <div className="flex items-center gap-1.5 text-xs flex-wrap justify-end">
                     <PreviewPill
                       label={`${comp.shipmentCount} ${comp.shipmentCount === 1 ? 'Carga' : 'Cargas'}`}
                       icon={Package}
@@ -260,7 +261,7 @@ export const ClientsPage: React.FC = () => {
                       title={`Cargas de ${comp.name}`}
                       subtitle={`${comp.shipmentCount} ${comp.shipmentCount === 1 ? 'carga registrada' : 'cargas registradas'}`}
                       modalTitle={`Cargas Registradas — ${comp.name}`}
-                      emptyMessage="Esta empresa no tiene cargas vinculadas en el portal."
+                      emptyMessage="Esta empresa no tiene cargas asignadas."
                       items={(comp.shipmentsList || []).map((s) => ({
                         id: s.id,
                         title: s.do_number || 'Sin DO',
@@ -283,7 +284,7 @@ export const ClientsPage: React.FC = () => {
                       title={`Usuarios de ${comp.name}`}
                       subtitle={`${comp.userCount} ${comp.userCount === 1 ? 'usuario vinculado' : 'usuarios vinculados'}`}
                       modalTitle={`Usuarios Vinculados — ${comp.name}`}
-                      emptyMessage="Esta empresa no tiene usuarios registrados en el portal."
+                      emptyMessage="Esta empresa no tiene usuarios registrados."
                       items={(comp.usersList || []).map((u) => ({
                         id: u.id || u.email,
                         title: u.email,
@@ -323,12 +324,12 @@ export const ClientsPage: React.FC = () => {
             <div className="erp-modal-header">
               <h3 className="erp-page-title text-base flex items-center gap-2">
                 <Building2 className="w-5 h-5 shrink-0" style={{ color: 'var(--brand-orange)' }} />
-                Registrar Empresa en Portal
+                {STRINGS.clients.registerModalTitle}
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
                 className="erp-icon-btn"
-                aria-label="Cerrar modal"
+                aria-label={STRINGS.common.closeModalAria}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -344,7 +345,7 @@ export const ClientsPage: React.FC = () => {
 
                 {thirdParties.length > 0 && (
                   <div className="erp-card-subtle space-y-1.5">
-                    <label className="erp-label">Importar desde Tercero Comercial</label>
+                    <label className="erp-label">{STRINGS.clients.importFromThirdPartyLabel}</label>
                     <select
                       value={selectedThirdPartyId}
                       onChange={(e) => {
@@ -354,7 +355,7 @@ export const ClientsPage: React.FC = () => {
                       }}
                       className="erp-select text-xs"
                     >
-                      <option value="">-- Seleccionar tercero existente --</option>
+                      <option value="">{STRINGS.clients.selectExistingThirdParty}</option>
                       {thirdParties.map((tp) => (
                         <option key={tp.id} value={tp.id}>
                           {tp.razon_social} (NIT: {tp.identificacion})
@@ -366,24 +367,24 @@ export const ClientsPage: React.FC = () => {
 
                 <div>
                   <label className="erp-label">
-                    Razón Social / Nombre Comercial *
+                    {STRINGS.clients.businessNameLabel}
                   </label>
                   <input
                     type="text"
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Ej: LOCERIA COLOMBIANA SAS"
+                    placeholder={STRINGS.clients.placeholderBusinessName}
                     className="erp-input uppercase font-semibold"
                   />
                 </div>
 
                 <div className="p-3 rounded-xl text-xs space-y-1" style={{ backgroundColor: 'var(--surface-raised)', border: '1px solid var(--border-subtle)' }}>
                   <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    Portal de Seguimiento
+                    {STRINGS.common.trackingPortal}
                   </div>
                   <p style={{ color: 'var(--text-muted)' }}>
-                    Esta entidad permite asociar cargas y autorizar a los clientes para acceder a <strong>como-va-mi-carga.ingelox.com.co</strong>.
+                    {STRINGS.clients.trackingPortalDesc}
                   </p>
                 </div>
               </div>
@@ -395,14 +396,14 @@ export const ClientsPage: React.FC = () => {
                   onClick={() => setShowCreateModal(false)}
                   className="erp-btn-secondary"
                 >
-                  Cancelar
+                  {STRINGS.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={savingCompany}
                   className="erp-btn-primary"
                 >
-                  {savingCompany ? 'Guardando...' : 'Crear Empresa'}
+                  {savingCompany ? STRINGS.common.saving : STRINGS.clients.createCompanyBtn}
                 </button>
               </div>
             </form>

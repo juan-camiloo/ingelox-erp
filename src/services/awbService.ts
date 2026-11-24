@@ -91,7 +91,7 @@ const DEFAULT_AWBS: AirWaybill[] = [
     shipper_certification: 'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE',
     executed_date: new Date().toISOString().split('T')[0],
     executed_place: 'Bogota, Colombia',
-    carrier_signature: 'INGELOX S.A.S.',
+    carrier_signature: 'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE',
 
     // HAWBs
     hawbs: [
@@ -134,7 +134,10 @@ export const AwbService = {
         .order('created_at', { ascending: false });
 
       if (!error && data && data.length > 0) {
-        return data as AirWaybill[];
+        return data.map((d: any) => ({
+          ...d,
+          status: d.estado || d.status || 'emitida',
+        })) as AirWaybill[];
       }
     } catch {}
 
@@ -250,13 +253,19 @@ export const AwbService = {
         'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE',
       executed_date: awbData.executed_date || nowIso.split('T')[0],
       executed_place: awbData.executed_place || 'Bogota, Colombia',
-      carrier_signature: awbData.carrier_signature || 'INGELOX S.A.S.',
+      carrier_signature:
+        awbData.carrier_signature ||
+        'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE',
 
       hawbs: awbData.hawbs || [],
     };
 
     try {
-      await supabase.from('air_waybills').upsert(completeAwb);
+      await supabase.from('air_waybills').upsert({
+        ...completeAwb,
+        estado: completeAwb.status || 'emitida',
+        status: 'active',
+      });
     } catch {}
 
     const index = list.findIndex((a) => a.id === id);

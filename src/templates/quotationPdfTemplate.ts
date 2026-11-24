@@ -25,7 +25,6 @@ export function buildQuotationHtml(quotation: Quotation): string {
         ${esc(it.concepto)}
       </td>
       <td style="text-align:right; padding: 4px 6px; border: 1px solid #000000; font-size: 8.5pt;">${formatNum(it.valor_unitario)}</td>
-      <td style="text-align:center; padding: 4px 6px; border: 1px solid #000000; font-size: 8.5pt;">${it.porcentaje_descuento || 0}%</td>
       <td style="text-align:right; padding: 4px 6px; border: 1px solid #000000; font-size: 8.5pt;">${formatNum(it.subtotal)}</td>
       <td style="text-align:right; padding: 4px 6px; border: 1px solid #000000; font-size: 8.5pt;">${formatNum(it.iva)}</td>
       <td style="text-align:right; padding: 4px 6px; border: 1px solid #000000; font-size: 8.5pt; font-weight: bold;">${formatNum(it.total)}</td>
@@ -42,7 +41,7 @@ export function buildQuotationHtml(quotation: Quotation): string {
   }
   const trmBannerHtml = trmBadges.length > 0 ? `
     <div style="margin-top: 8px; margin-bottom: 10px; padding: 6px 10px; background: #F8FAFC; border: 1px solid #CBD5E1; font-size: 8pt; border-radius: 4px;">
-      <span style="font-weight: bold; text-transform: uppercase;">Tasas de Cambio Oficiales (TRM base COP = 1):</span> &nbsp;&nbsp; ${trmBadges.join(' &nbsp;&nbsp;|&nbsp;&nbsp; ')}
+      <span style="font-weight: bold; text-transform: uppercase;">Tasas de Cambio de referencia: </span> &nbsp;&nbsp; ${trmBadges.join(' &nbsp;&nbsp;|&nbsp;&nbsp; ')}
     </div>
   ` : '';
 
@@ -54,18 +53,18 @@ export function buildQuotationHtml(quotation: Quotation): string {
   if (normalizedEntries.length > 0) {
     totalRowsHtml = normalizedEntries.map(([currency, tn]) => `
       <tr class="total-row">
-        <td colspan="4" style="text-align: right; padding-right: 10px; font-weight: bold; font-size: 8pt;">
-          TOTAL NORMALIZADO (${esc(currency)})${tn.trm && currency !== 'COP' ? ` &nbsp;<span style="font-size: 7.5pt; font-weight: normal; color: #555;">[TRM: $${formatNum(tn.trm)}]</span>` : ''}
+        <td colspan="3" style="text-align: right; padding-right: 10px; font-weight: bold; font-size: 8pt;">
+          TOTAL ${esc(currency)}
         </td>
         <td style="text-align: right; font-size: 8.5pt;">${formatNum(tn.subtotal)}</td>
         <td style="text-align: right; font-size: 8.5pt;">${formatNum(tn.total_iva)}</td>
-        <td style="text-align: right; font-weight: bold; background: #F4F4F4; font-size: 8.5pt;">${formatNum(tn.total)} ${esc(currency)}</td>
+        <td style="text-align: right; font-weight: bold; background: #F4F4F4; font-size: 8.5pt;">${formatNum(tn.total)}</td>
       </tr>
     `).join('');
   } else {
     totalRowsHtml = `
       <tr class="total-row">
-        <td colspan="4" style="text-align: right; padding-right: 10px; font-weight: bold;">TOTAL (${esc(quotation.moneda || 'USD')})</td>
+        <td colspan="3" style="text-align: right; padding-right: 10px; font-weight: bold;">TOTAL (${esc(quotation.moneda || 'USD')})</td>
         <td style="text-align: right;">${formatNum(quotation.subtotal)}</td>
         <td style="text-align: right;">${formatNum(quotation.total_iva)}</td>
         <td style="text-align: right; font-weight: bold; background: #F4F4F4;">${formatNum(quotation.total)} ${esc(quotation.moneda || 'USD')}</td>
@@ -245,6 +244,7 @@ export function buildQuotationHtml(quotation: Quotation): string {
           <div class="quote-num">COTIZACIÓN No. ${esc(quotation.consecutivo)}</div>
           <div><strong>FECHA:</strong> ${esc(quotation.fecha)}</div>
           <div><strong>VALIDEZ:</strong> ${esc(quotation.validez)}</div>
+          ${quotation.tipo_embarque ? `<div><strong>OPERACIÓN:</strong> ${esc(quotation.tipo_embarque)}${quotation.via ? ` (${esc(quotation.via)})` : ''}</div>` : ''}
           <div><strong>FORMA DE PAGO:</strong> ${esc(quotation.forma_pago)}</div>
           <div><strong>VENDEDOR:</strong> ${esc(quotation.vendedor)}</div>
           <div style="border-top: 1px solid #E0E0E0; margin-top: 3px; padding-top: 3px;">
@@ -273,9 +273,8 @@ export function buildQuotationHtml(quotation: Quotation): string {
       <tr>
         <th style="width: 6%;">CANT</th>
         <th style="width: 44%;">CONCEPTO</th>
-        <th style="width: 10%;">VR. UNIT.</th>
-        <th style="width: 8%;">% DTO.</th>
-        <th style="width: 10%;">SUBTOTAL</th>
+        <th style="width: 14%;">VR. UNIT.</th>
+        <th style="width: 14%;">SUBTOTAL</th>
         <th style="width: 10%;">IVA</th>
         <th style="width: 12%;">TOTAL</th>
       </tr>

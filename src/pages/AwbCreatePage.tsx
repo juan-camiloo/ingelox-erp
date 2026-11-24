@@ -12,8 +12,9 @@ import {
   Layers,
   CheckCircle2,
   AlertCircle,
-  Clock,
-  Sparkles,
+  Plane,
+  Eye,
+  X,
 } from 'lucide-react';
 import { AwbService } from '../services/awbService';
 import { ThirdPartyService } from '../services/commercialService';
@@ -26,6 +27,9 @@ import { useAwbExcelGenerator } from '../hooks/useAwbExcelGenerator';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { buildAwbHtml } from '../templates/awbPdfTemplate';
 import { STRINGS } from '../constants/strings';
+import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
+import FormStepper from '../components/common/FormStepper';
+import TrafficPrefillCard from '../components/common/TrafficPrefillCard';
 
 export default function AwbCreatePage() {
   const navigate = useNavigate();
@@ -44,6 +48,7 @@ export default function AwbCreatePage() {
 
   const { exportAwbToExcel, isExporting } = useAwbExcelGenerator();
   const { printHtml } = usePdfGenerator();
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
 
   // STEPPER: 4 Pasos Intuitivos
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -62,7 +67,7 @@ export default function AwbCreatePage() {
   }, [currentStep]);
 
   const stepTitles = [
-    { num: 1, title: STRINGS.awb.step1Title, desc: STRINGS.awb.step1Desc },
+    { num: 1, title: STRINGS.common.stepPartiesTitle, desc: STRINGS.awb.step1Desc },
     { num: 2, title: STRINGS.awb.step2Title, desc: STRINGS.awb.step2Desc },
     { num: 3, title: STRINGS.awb.step3Title, desc: STRINGS.awb.step3Desc },
     { num: 4, title: STRINGS.awb.step4Title, desc: STRINGS.awb.step4Desc },
@@ -106,7 +111,7 @@ export default function AwbCreatePage() {
   const [originCity, setOriginCity] = useState('');
   const [originAirportCode, setOriginAirportCode] = useState('');
   const [destAirportCode, setDestAirportCode] = useState('');
-  const [firstCarrierAcronym, setFirstCarrierAcronym] = useState('');
+  const [Airline, setAirline] = useState('');
   const [to2nd, setTo2nd] = useState('');
   const [by2nd, setBy2nd] = useState('');
   const [to3rd, setTo3rd] = useState('');
@@ -159,7 +164,7 @@ export default function AwbCreatePage() {
   const [shipperCert, setShipperCert] = useState('');
   const [executedDate, setExecutedDate] = useState(new Date().toISOString().split('T')[0]);
   const [executedPlace, setExecutedPlace] = useState('');
-  const [carrierSignature, setCarrierSignature] = useState('');
+  const [carrierSignature, setCarrierSignature] = useState(STRINGS.awb.carrierSignatureDefault);
 
   // Guías Hijas (HAWBs)
   const [hawbs, setHawbs] = useState<HouseAwb[]>([]);
@@ -256,7 +261,7 @@ export default function AwbCreatePage() {
       origin_city: originCity,
       origin_airport_code: originAirportCode.toUpperCase(),
       dest_airport_code: destAirportCode.toUpperCase(),
-      first_carrier_acronym: firstCarrierAcronym,
+      first_carrier_acronym: Airline,
       to_2nd: to2nd,
       by_2nd: by2nd,
       to_3rd: to3rd,
@@ -320,7 +325,7 @@ export default function AwbCreatePage() {
     shipperName, shipperNit, shipperAddress, shipperPhone, shipperCityCountry, shipperEmail, shipperAccountNo,
     consigneeName, consigneeTaxId, consigneeAddress, consigneePhone, consigneeCityCountry, consigneeEmail, consigneeAccountNo,
     agentName, agentNit, agentCityCountry, agentIataCode, agentAccountNo,
-    originCity, originAirportCode, destAirportCode, firstCarrierAcronym, to2nd, by2nd, to3rd, by3rd, destCity, flightNumber, flightDate,
+    originCity, originAirportCode, destAirportCode, Airline, to2nd, by2nd, to3rd, by3rd, destCity, flightNumber, flightDate,
     currency, chgsCode, wtValPayment, otherPayment, declaredValueCarriage, declaredValueCustoms, amountInsurance, handlingInformation, trm, accountingInfo,
     pieces, grossWeight, weightUnit, lengthCm, widthCm, heightCm, computedVolumetricWeight, chargeableWeight, rateClass, commodityItemNo, rateChargeType, rateChargeValue, computedWeightCharge, natureAndQuantity,
     otherChargesLine1, otherChargesLine2, otherChargesLine3, dueAgentPrepaid, dueAgentCollect, dueCarrierPrepaid, dueCarrierCollect, valuationChargePrepaid, valuationChargeCollect, taxPrepaid, taxCollect, computedTotalPrepaid, computedTotalCollect,
@@ -371,10 +376,9 @@ export default function AwbCreatePage() {
       try {
         const { data: ships } = await supabase
           .from('shipments')
-          .select('id, do_number, origin, destination, carrier, exporter, consignee, air_waybill')
-          .eq('shipment_type', 'air')
+          .select('id, do_number, origin, destination, carrier, exporter, consignee, air_waybill, flight_vessel, container_number, incoterm, cargo_type, etd, eta, atd, ata, status, shipment_type')
           .order('created_at', { ascending: false })
-          .limit(20);
+          .limit(30);
         if (ships) setAvailableShipments(ships as unknown as Shipment[]);
       } catch (err) {
         console.error('Error cargando tráficos:', err);
@@ -403,7 +407,7 @@ export default function AwbCreatePage() {
         try {
           const { data: ship } = await supabase
             .from('shipments')
-            .select('id, do_number, origin, destination, carrier, exporter, consignee, air_waybill')
+            .select('id, do_number, origin, destination, carrier, exporter, consignee, air_waybill, flight_vessel, container_number, incoterm, cargo_type, etd, eta, atd, ata, status, shipment_type')
             .eq('id', shipmentId)
             .single();
 
@@ -452,7 +456,7 @@ export default function AwbCreatePage() {
     setOriginCity(data.origin_city || 'Bogota - Colombia');
     setOriginAirportCode(data.origin_airport_code || 'BOG');
     setDestAirportCode(data.dest_airport_code || 'MEX');
-    setFirstCarrierAcronym(data.first_carrier_acronym || '');
+    setAirline(data.first_carrier_acronym || '');
     setTo2nd(data.to_2nd || '');
     setBy2nd(data.by_2nd || '');
     setTo3rd(data.to_3rd || '');
@@ -501,24 +505,70 @@ export default function AwbCreatePage() {
     setShipperCert(data.shipper_certification || '');
     setExecutedDate(data.executed_date || '');
     setExecutedPlace(data.executed_place || 'Bogota, Colombia');
-    setCarrierSignature(data.carrier_signature || 'INGELOX S.A.S.');
+    setCarrierSignature(data.carrier_signature || STRINGS.awb.carrierSignatureDefault);
 
     setHawbs(data.hawbs || []);
   };
 
   const handleApplyShipment = (ship: Shipment) => {
     setDoNumber(ship.do_number || '');
-    if (ship.origin) setOriginCity(ship.origin);
-    if (ship.destination) setDestCity(ship.destination);
+    if (ship.origin) {
+      setOriginCity(ship.origin);
+      const iataMatch = ship.origin.match(/\(([A-Za-z]{3})\)/) || ship.origin.match(/\b([A-Za-z]{3})\b/);
+      if (iataMatch) setOriginAirportCode(iataMatch[1].toUpperCase());
+    }
+    if (ship.destination) {
+      setDestCity(ship.destination);
+      const iataMatch = ship.destination.match(/\(([A-Za-z]{3})\)/) || ship.destination.match(/\b([A-Za-z]{3})\b/);
+      if (iataMatch) setDestAirportCode(iataMatch[1].toUpperCase());
+    }
     if (ship.carrier) {
       setAirlineName(ship.carrier);
-      setFirstCarrierAcronym(ship.carrier);
+      setAirline(ship.carrier.substring(0, 3).toUpperCase());
+    }
+    if (ship.flight_vessel) {
+      setFlightNumber(ship.flight_vessel);
+    }
+    const flightDateVal = ship.etd || ship.atd;
+    if (flightDateVal) {
+      setFlightDate(flightDateVal.split('T')[0]);
     }
     const anyShip = ship as any;
     if (anyShip.total_weight) setGrossWeight(Number(anyShip.total_weight));
     if (anyShip.total_pieces) setPieces(Number(anyShip.total_pieces));
-    if (ship.exporter) setShipperName(ship.exporter);
-    if (ship.consignee) setConsigneeName(ship.consignee);
+
+    if (ship.exporter) {
+      setShipperName(ship.exporter);
+      const tp = thirdParties.find(
+        (p) =>
+          p.razon_social.toLowerCase().trim() === ship.exporter?.toLowerCase().trim() ||
+          ship.exporter?.toLowerCase().includes(p.razon_social.toLowerCase().trim())
+      );
+      if (tp) {
+        if (tp.direccion) setShipperAddress(tp.direccion);
+        if (tp.telefono) setShipperPhone(tp.telefono);
+        if (tp.identificacion) setShipperNit(tp.identificacion + (tp.dv ? `-${tp.dv}` : ''));
+        if (tp.ciudad && tp.pais) setShipperCityCountry(`${tp.ciudad}, ${tp.pais}`);
+        if (tp.email || tp.correo_fe) setShipperEmail(tp.email || tp.correo_fe || '');
+      }
+    }
+
+    if (ship.consignee) {
+      setConsigneeName(ship.consignee);
+      const tp = thirdParties.find(
+        (p) =>
+          p.razon_social.toLowerCase().trim() === ship.consignee?.toLowerCase().trim() ||
+          ship.consignee?.toLowerCase().includes(p.razon_social.toLowerCase().trim())
+      );
+      if (tp) {
+        if (tp.direccion) setConsigneeAddress(tp.direccion);
+        if (tp.telefono) setConsigneePhone(tp.telefono);
+        if (tp.identificacion) setConsigneeTaxId(tp.identificacion + (tp.dv ? `-${tp.dv}` : ''));
+        if (tp.ciudad && tp.pais) setConsigneeCityCountry(`${tp.ciudad}, ${tp.pais}`);
+        if (tp.email || tp.correo_fe) setConsigneeEmail(tp.email || tp.correo_fe || '');
+      }
+    }
+
     const awbRef = ship.air_waybill || anyShip.booking_number;
     if (awbRef) {
       const parts = awbRef.split('-');
@@ -529,6 +579,20 @@ export default function AwbCreatePage() {
         setAwbNumber(awbRef.trim());
       }
     }
+
+    if (ship.cargo_type) {
+      setNatureAndQuantity(ship.cargo_type);
+    }
+
+    if (ship.incoterm) {
+      const inc = ship.incoterm.toUpperCase();
+      if (['FOB', 'EXW', 'FCA', 'FAS'].includes(inc)) {
+        setChgsCode('CC');
+      } else if (['CIF', 'CFR', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'].includes(inc)) {
+        setChgsCode('PP');
+      }
+    }
+
     setFeedbackMsg({ type: 'success', text: `Datos precargados desde la operación de tráfico DO ${ship.do_number}.` });
   };
 
@@ -613,16 +677,6 @@ export default function AwbCreatePage() {
     ]
   );
 
-  const getStepState = useCallback(
-    (stepNum: number): 'selected' | 'completed' | 'intermediate' | 'unvisited' => {
-      if (currentStep === stepNum) return 'selected';
-      if (isStepComplete(stepNum)) return 'completed';
-      if (visitedSteps.has(stepNum) || currentStep > stepNum) return 'intermediate';
-      return 'unvisited';
-    },
-    [currentStep, isStepComplete, visitedSteps]
-  );
-
   const handleNextStep = () => {
     setFeedbackMsg(null);
     setCurrentStep((prev) => Math.min(prev + 1, totalSteps));
@@ -675,6 +729,12 @@ export default function AwbCreatePage() {
     printHtml(html, { title, orientation: 'portrait' });
   };
 
+  const previewHtmlContent = useMemo(() => {
+    if (!showPreviewModal) return '';
+    const current = getCurrentAwbObject();
+    return buildAwbHtml(current, null, selectedCopy);
+  }, [showPreviewModal, selectedCopy, getCurrentAwbObject]);
+
   // Guías Hijas helpers
   const handleAddHawb = () => {
     const nextNum = hawbs.length + 1;
@@ -712,44 +772,52 @@ export default function AwbCreatePage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <button
             onClick={() => navigate('/awb')}
-            className="erp-btn-secondary p-2"
-            aria-label="Volver a lista de guías"
+            className="erp-btn-secondary p-2 shrink-0 mt-0.5 sm:mt-0"
+            aria-label={STRINGS.awb.backToListTooltip}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div>
-            <h1 className="erp-page-title">
-              {editId ? `Editar Guía Aérea ${airlineCode}-${awbNumber}` : `Nueva Guía Aérea`}
+          <div className="min-w-0 flex-1">
+            <h1 className="erp-page-title truncate whitespace-normal sm:whitespace-nowrap flex items-center gap-2">
+              <Plane className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-[#ff6600]" />
+              <span className="truncate">
+                {editId ? `${STRINGS.awb.editAwb} ${airlineCode}-${awbNumber}` : STRINGS.awb.newAwb}
+              </span>
+              {airlineCode && awbNumber && (
+                <span className="erp-badge-orange font-mono text-xs shrink-0 tracking-wider">
+                  {airlineCode}-{awbNumber}
+                </span>
+              )}
             </h1>
-            <p className="erp-page-subtitle">
-              Generación de Guía Master y Guías Hijas bajo el formato oficial y estándares IATA.
+            <p className="erp-page-subtitle max-w-2xl">
+              {STRINGS.awb.subtitle}
             </p>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
           {/* Status selector */}
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as any)}
-            className="erp-select text-xs py-1.5 px-3 w-auto font-bold"
+            className="erp-select text-xs py-1.5 px-2 sm:px-3 w-auto font-bold shrink-0"
           >
-            <option value="borrador">Borrador</option>
-            <option value="emitida">Emitida</option>
-            <option value="anulada">Anulada</option>
+            <option value="borrador">{STRINGS.common.statusDraft}</option>
+            <option value="emitida">{STRINGS.bl.statusIssued}</option>
+            <option value="anulada">{STRINGS.bl.statusVoided}</option>
           </select>
 
           {/* Copy Selector */}
           <select
             value={selectedCopy}
             onChange={(e) => setSelectedCopy(e.target.value)}
-            className="erp-select text-xs py-1.5 px-2.5 w-auto font-semibold cursor-pointer"
-            title="Seleccionar copia para PDF o Excel"
+            className="erp-select text-xs py-1.5 px-2 max-w-[140px] sm:max-w-[210px] font-semibold cursor-pointer truncate shrink-0"
+            title={STRINGS.awb.copySelectorTooltip}
           >
             <option value="ORIGINAL 1 (FOR ISSUING CARRIER)">{STRINGS.awb.copyOriginal1}</option>
             <option value="ORIGINAL 2 (FOR CONSIGNEE/RECEIVER)">{STRINGS.awb.copyOriginal2}</option>
@@ -762,27 +830,38 @@ export default function AwbCreatePage() {
             <option value="all">{STRINGS.awb.copyAll}</option>
           </select>
 
+          {/* Vista Previa */}
+          <button
+            type="button"
+            onClick={() => setShowPreviewModal(true)}
+            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
+            title={STRINGS.common.preview}
+          >
+            <Eye className="w-3.5 h-3.5 text-sky-500" />
+            <span className="hidden md:inline">{STRINGS.common.preview}</span>
+          </button>
+
           {/* Export Excel */}
           <button
             type="button"
             onClick={handleExportExcel}
             disabled={isExporting}
-            className="erp-btn-secondary text-xs"
-            title="Exportar Excel"
+            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
+            title={STRINGS.awb.exportExcel}
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Excel Oficial</span>
+            <span className="hidden md:inline">{STRINGS.awb.exportExcel}</span>
           </button>
 
           {/* Imprimir PDF */}
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="erp-btn-secondary text-xs"
-            title="Imprimir formato IATA"
+            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
+            title={STRINGS.common.printPdf}
           >
             <Printer className="w-3.5 h-3.5 text-indigo-500" />
-            <span>Imprimir PDF</span>
+            <span className="hidden md:inline">{STRINGS.common.printPdf}</span>
           </button>
 
           {/* Guardar directo */}
@@ -790,59 +869,28 @@ export default function AwbCreatePage() {
             type="button"
             onClick={() => handleSave()}
             disabled={saving}
-            className="erp-btn-primary text-xs"
+            className="erp-btn-primary text-xs px-3 sm:px-4 py-2"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Guardando...' : 'Guardar Guía'}</span>
+            <span>{saving ? STRINGS.common.saving : STRINGS.common.save}</span>
           </button>
         </div>
       </div>
 
       {/* DRAFT ALERT / AUTO-SAVE INDICATOR */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-2.5 rounded-xl border bg-surface-raised text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-emerald-500 shrink-0" />
-          <span className="text-muted">
-            {lastSavedDraft
-              ? `Autoguardado activo: borrador guardado a las ${lastSavedDraft}`
-              : 'Autoguardado activo (no perderás tus datos al salir)'}
-          </span>
-        </div>
+      <DraftNoticeBanner
+        lastSavedAt={lastSavedDraft}
+        draftNotice={draftNotice}
+        onDiscard={handleDiscardDraft}
+      />
 
-        {draftNotice ? (
-          <div className="flex items-center gap-2">
-            <span className="text-emerald-500 font-semibold">{draftNotice}</span>
-            <button
-              type="button"
-              onClick={handleDiscardDraft}
-              className="text-rose-500 underline text-[11px] font-bold ml-2"
-            >
-              Descartar borrador
-            </button>
-          </div>
-        ) : (
-          availableShipments.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#ff6600]" />
-              <select
-                onChange={(e) => {
-                  const ship = availableShipments.find((s) => s.id === e.target.value);
-                  if (ship) handleApplyShipment(ship);
-                }}
-                className="erp-select text-[11px] py-1 px-2 w-auto max-w-[210px]"
-                defaultValue=""
-              >
-                <option value="" disabled>Autollenar desde Tráfico...</option>
-                {availableShipments.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    DO: {s.do_number} — {s.carrier || 'Aéreo'}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )
-        )}
-      </div>
+      {/* SELECTOR DE OPERACIÓN PARA AUTOCOMPLETAR LA GUÍA AÉREA */}
+      <TrafficPrefillCard
+        shipments={availableShipments}
+        selectedDo={doNumber}
+        onSelectShipment={handleApplyShipment}
+        defaultCarrierText={STRINGS.common.transportAir}
+      />
 
       {feedbackMsg && (
         <div
@@ -856,92 +904,16 @@ export default function AwbCreatePage() {
       )}
 
       {/* STEPPER INTUITIVO & BARRA DE PROGRESO */}
-      <div className="erp-card p-4 space-y-3">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          {stepTitles.map((st) => {
-            const state = getStepState(st.num);
-            const isComplete = isStepComplete(st.num);
-
-            let containerStyle = '';
-            let badgeStyle = '';
-            let badgeIcon: React.ReactNode = st.num;
-            let statusPill: React.ReactNode = null;
-
-            if (state === 'selected') {
-              containerStyle = 'border-[#ff6600] bg-[rgba(255,102,0,0.06)] ring-1 ring-[#ff6600] shadow-sm';
-              badgeStyle = 'bg-[#ff6600] text-white shadow-sm';
-              badgeIcon = st.num;
-              statusPill = isComplete ? (
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  {STRINGS.awb.stepStatusReady}
-                </span>
-              ) : (
-                <span className="text-[10px] font-semibold text-[#ff6600]">
-                  {STRINGS.awb.stepStatusEditing}
-                </span>
-              );
-            } else if (state === 'completed') {
-              containerStyle = 'border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-500/70 transition-all';
-              badgeStyle = 'bg-emerald-500 text-white shadow-sm';
-              badgeIcon = '✓';
-              statusPill = (
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  ✓ {STRINGS.awb.stepStatusComplete}
-                </span>
-              );
-            } else if (state === 'intermediate') {
-              containerStyle = 'border-amber-500/40 bg-amber-500/5 hover:border-amber-500/70 transition-all';
-              badgeStyle = 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold';
-              badgeIcon = st.num;
-              statusPill = (
-                <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                  ● {STRINGS.awb.stepStatusIncomplete}
-                </span>
-              );
-            } else {
-              containerStyle = 'border-border-default opacity-60 hover:opacity-100 bg-surface-raised transition-all';
-              badgeStyle = 'bg-surface-raised text-muted border border-border-default';
-              badgeIcon = st.num;
-              statusPill = (
-                <span className="text-[10px] text-muted">
-                  {STRINGS.awb.stepStatusPending}
-                </span>
-              );
-            }
-
-            return (
-              <button
-                key={st.num}
-                type="button"
-                onClick={() => setCurrentStep(st.num)}
-                className={`p-3 rounded-xl border text-left transition-all ${containerStyle}`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${badgeStyle}`}
-                    >
-                      {badgeIcon}
-                    </span>
-                    <span className="text-xs font-bold">Paso {st.num}</span>
-                  </div>
-                  {statusPill}
-                </div>
-                <div className="font-semibold text-xs truncate">{st.title}</div>
-                <div className="text-[10px] text-muted truncate">{st.desc}</div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Progress bar */}
-        <div className="w-full bg-surface-raised h-1.5 rounded-full overflow-hidden">
-          <div
-            className="bg-[#ff6600] h-full transition-all duration-300"
-            style={{ width: `${(currentStep / totalSteps) * 100}%` }}
-          />
-        </div>
-      </div>
+      <FormStepper
+        currentStep={currentStep}
+        totalSteps={totalSteps}
+        steps={stepTitles}
+        onStepClick={setCurrentStep}
+        onPrevStep={handlePrevStep}
+        onNextStep={handleNextStep}
+        isStepComplete={isStepComplete}
+        visitedSteps={visitedSteps}
+      />
 
       {/* FORM BODY */}
       <form onSubmit={(e) => { e.preventDefault(); handleSave(); }} className="space-y-6">
@@ -959,7 +931,7 @@ export default function AwbCreatePage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-3">
-                  <label className="erp-label">IATA CODE Transportador</label>
+                  <label className="erp-label">{STRINGS.awb.iataCarrierCodeLabel}</label>
                   <input
                     type="text"
                     value={airlineCode}
@@ -969,11 +941,10 @@ export default function AwbCreatePage() {
                     required
                     className="erp-input font-mono font-bold"
                   />
-                  <span className="text-[10px] text-muted">Prefijo de 3 dígitos (Ej: 729)</span>
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">Guía Aérea (Serial 8 dígitos)</label>
+                  <label className="erp-label">{STRINGS.awb.awbNumber}</label>
                   <input
                     type="text"
                     value={awbNumber}
@@ -982,35 +953,34 @@ export default function AwbCreatePage() {
                     required
                     className="erp-input font-mono font-bold text-sm"
                   />
-                  <span className="text-[10px] text-muted">Consecutivo otorgado por la aerolínea</span>
                 </div>
 
                 <div className="sm:col-span-5">
-                  <label className="erp-label">Aerolínea</label>
+                  <label className="erp-label">{STRINGS.awb.airlineName}</label>
                   <input
                     type="text"
                     value={airlineName}
                     onChange={(e) => setAirlineName(e.target.value)}
-                    placeholder="Tampa Cargo S.A.S"
+                    placeholder={STRINGS.awb.airlinePlaceholder}
                     required
                     className="erp-input"
                   />
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">DO de Tráfico Operativo</label>
+                  <label className="erp-label">{STRINGS.common.doNumber}</label>
                   <input
                     type="text"
                     value={doNumber}
                     onChange={(e) => setDoNumber(e.target.value)}
-                    placeholder="EXP-26042"
+                    placeholder={STRINGS.awb.placeholderDoExample}
                     className="erp-input font-mono"
                   />
                 </div>
 
                 <div className="sm:col-span-8 flex items-center p-3 rounded-lg bg-surface-raised border mt-auto" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div>
-                    <span className="text-[10px] font-bold text-muted block uppercase">Documento Maestro AWB</span>
+                    <span className="text-[10px] font-bold text-muted block uppercase">{STRINGS.awb.masterAwbDocLabel}</span>
                     <span className="font-mono text-base font-bold text-[#ff6600]">
                       {airlineCode || '---'} - {awbNumber || '--------'}
                     </span>
@@ -1021,11 +991,11 @@ export default function AwbCreatePage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* 2. Información del Remitente */}
-              <div className="erp-card p-5 space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">2</span>
-                    Información del Remitente (Shipper)
+              <div className="erp-card p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2 min-w-0">
+                    <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px] shrink-0">2</span>
+                    <span className="truncate">{STRINGS.common.shipperInfoTitle}</span>
                   </h3>
                   {thirdParties.length > 0 && (
                     <select
@@ -1040,10 +1010,10 @@ export default function AwbCreatePage() {
                           setShipperEmail(p.email || '');
                         }
                       }}
-                      className="erp-select text-[11px] py-1 px-2 w-auto max-w-[160px]"
+                      className="erp-select text-[11px] py-1 px-2.5 w-full xl:w-auto xl:max-w-[170px] shrink-0"
                       defaultValue=""
                     >
-                      <option value="" disabled>Autollenar Tercero...</option>
+                      <option value="" disabled>{STRINGS.common.selectThirdParty}</option>
                       {thirdParties.map((tp) => (
                         <option key={tp.id} value={tp.id}>{tp.razon_social}</option>
                       ))}
@@ -1052,7 +1022,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div>
-                  <label className="erp-label">Nombre</label>
+                  <label className="erp-label">{STRINGS.common.shipperLabel} *</label>
                   <input
                     type="text"
                     value={shipperName}
@@ -1064,7 +1034,7 @@ export default function AwbCreatePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="erp-label">N.I.T. / Documento</label>
+                    <label className="erp-label">{STRINGS.common.nit}</label>
                     <input
                       type="text"
                       value={shipperNit}
@@ -1073,7 +1043,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">Teléfono</label>
+                    <label className="erp-label">{STRINGS.common.phone}</label>
                     <input
                       type="text"
                       value={shipperPhone}
@@ -1084,7 +1054,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div>
-                  <label className="erp-label">Dirección</label>
+                  <label className="erp-label">{STRINGS.common.address}</label>
                   <input
                     type="text"
                     value={shipperAddress}
@@ -1095,7 +1065,7 @@ export default function AwbCreatePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="erp-label">Ciudad País</label>
+                    <label className="erp-label">{STRINGS.awb.fieldCityCountryLabel}</label>
                     <input
                       type="text"
                       value={shipperCityCountry}
@@ -1104,7 +1074,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">Correo Electrónico</label>
+                    <label className="erp-label">{STRINGS.common.email}</label>
                     <input
                       type="email"
                       value={shipperEmail}
@@ -1116,11 +1086,11 @@ export default function AwbCreatePage() {
               </div>
 
               {/* 3. Información del Consignatario */}
-              <div className="erp-card p-5 space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">3</span>
-                    Información del Consignatario (Consignee)
+              <div className="erp-card p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2 min-w-0">
+                    <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px] shrink-0">3</span>
+                    <span className="truncate">{STRINGS.common.consigneeInfoTitle}</span>
                   </h3>
                   {thirdParties.length > 0 && (
                     <select
@@ -1135,10 +1105,10 @@ export default function AwbCreatePage() {
                           setConsigneeEmail(p.email || '');
                         }
                       }}
-                      className="erp-select text-[11px] py-1 px-2 w-auto max-w-[160px]"
+                      className="erp-select text-[11px] py-1 px-2.5 w-full xl:w-auto xl:max-w-[170px] shrink-0"
                       defaultValue=""
                     >
-                      <option value="" disabled>Autollenar Tercero...</option>
+                      <option value="" disabled>{STRINGS.common.selectThirdParty}</option>
                       {thirdParties.map((tp) => (
                         <option key={tp.id} value={tp.id}>{tp.razon_social}</option>
                       ))}
@@ -1147,12 +1117,12 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div>
-                  <label className="erp-label">Nombre</label>
+                  <label className="erp-label">{STRINGS.common.consigneeLabel} *</label>
                   <input
                     type="text"
                     value={consigneeName}
                     onChange={(e) => setConsigneeName(e.target.value)}
-                    placeholder="LINK GL SA DE CV"
+                    placeholder={STRINGS.awb.placeholderLinkGl}
                     required
                     className="erp-input text-xs"
                   />
@@ -1160,7 +1130,7 @@ export default function AwbCreatePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="erp-label">R.F.C. / Tax ID</label>
+                    <label className="erp-label">{STRINGS.common.nit}</label>
                     <input
                       type="text"
                       value={consigneeTaxId}
@@ -1169,7 +1139,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">Teléfono</label>
+                    <label className="erp-label">{STRINGS.common.phone}</label>
                     <input
                       type="text"
                       value={consigneePhone}
@@ -1180,7 +1150,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div>
-                  <label className="erp-label">Dirección</label>
+                  <label className="erp-label">{STRINGS.common.address}</label>
                   <input
                     type="text"
                     value={consigneeAddress}
@@ -1191,7 +1161,7 @@ export default function AwbCreatePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="erp-label">Ciudad País</label>
+                    <label className="erp-label">{STRINGS.awb.fieldCityCountryLabel}</label>
                     <input
                       type="text"
                       value={consigneeCityCountry}
@@ -1200,7 +1170,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">Correo Electrónico</label>
+                    <label className="erp-label">{STRINGS.common.email}</label>
                     <input
                       type="email"
                       value={consigneeEmail}
@@ -1215,11 +1185,11 @@ export default function AwbCreatePage() {
               <div className="erp-card p-5 space-y-3 md:col-span-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">4</span>
-                  Información del Transportador / Agente Emisor (Issuing Carrier's Agent)
+                  Información del Agente
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="erp-label">Nombre</label>
+                    <label className="erp-label">{STRINGS.awb.fieldNameLabel}</label>
                     <input
                       type="text"
                       value={agentName}
@@ -1228,7 +1198,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">NIT</label>
+                    <label className="erp-label">{STRINGS.common.nit}</label>
                     <input
                       type="text"
                       value={agentNit}
@@ -1237,7 +1207,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">IATA CODE Transportador</label>
+                    <label className="erp-label">{STRINGS.awb.iataCarrierCodeLabel}</label>
                     <input
                       type="text"
                       value={agentIataCode}
@@ -1246,7 +1216,7 @@ export default function AwbCreatePage() {
                     />
                   </div>
                   <div>
-                    <label className="erp-label">Ciudad País</label>
+                    <label className="erp-label">{STRINGS.awb.fieldCityCountryLabel}</label>
                     <input
                       type="text"
                       value={agentCityCountry}
@@ -1267,15 +1237,17 @@ export default function AwbCreatePage() {
           <div className="space-y-5 animate-fade-in">
             {/* 5-8. Rutas y Vuelos */}
             <div className="erp-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600]">
-                5, 6, 7 y 8. Aeropuertos, Encaminamiento y Vuelo Solicitado
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">5</span>
+                Rutas y Vuelos
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-4">
-                  <label className="erp-label">5. Ciudad de Origen</label>
+                  <label className="erp-label">{STRINGS.awb.originCityStepLabel}</label>
                   <input
-                    type="text"
+                    type="text" 
+                    placeholder={STRINGS.awb.originCityStepPlaceholder}
                     value={originCity}
                     onChange={(e) => setOriginCity(e.target.value)}
                     className="erp-input text-xs"
@@ -1283,7 +1255,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="erp-label">Código Aeropuerto</label>
+                  <label className="erp-label">{STRINGS.awb.airportCode}</label>
                   <input
                     type="text"
                     value={originAirportCode}
@@ -1294,7 +1266,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="erp-label">6. Destino (Código)</label>
+                  <label className="erp-label">{STRINGS.awb.destCodeStepLabel}</label>
                   <input
                     type="text"
                     value={destAirportCode}
@@ -1305,17 +1277,18 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">Primer Transportador (Acrónimo)</label>
+                  <label className="erp-label">{STRINGS.awb.airline}</label>
                   <input
                     type="text"
-                    value={firstCarrierAcronym}
-                    onChange={(e) => setFirstCarrierAcronym(e.target.value)}
+                    placeholder={STRINGS.awb.airlinePlaceholder}
+                    value={Airline}
+                    onChange={(e) => setAirline(e.target.value)}
                     className="erp-input text-xs"
                   />
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">8. Ciudad de Destino</label>
+                  <label className="erp-label">{STRINGS.awb.destCityStepLabel}</label>
                   <input
                     type="text"
                     value={destCity}
@@ -1325,18 +1298,18 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">Vuelo Solicitado</label>
+                  <label className="erp-label">{STRINGS.awb.flightRequested}</label>
                   <input
                     type="text"
                     value={flightNumber}
                     onChange={(e) => setFlightNumber(e.target.value)}
-                    placeholder="AV0072"
+                    placeholder={STRINGS.awb.placeholderFlightExample}
                     className="erp-input font-mono font-bold text-xs"
                   />
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">Fecha de Vuelo</label>
+                  <label className="erp-label">{STRINGS.awb.colFlightDate}</label>
                   <input
                     type="date"
                     value={flightDate}
@@ -1346,45 +1319,45 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">7. TO (Segundo Aeropuerto)</label>
+                  <label className="erp-label">{STRINGS.awb.toSecondAirport}</label>
                   <input
                     type="text"
                     value={to2nd}
                     onChange={(e) => setTo2nd(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={STRINGS.awb.optionalPlaceholder}
                     className="erp-input font-mono text-xs"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">BY (Segundo Transportador)</label>
+                  <label className="erp-label">{STRINGS.awb.bySecondCarrier}</label>
                   <input
                     type="text"
                     value={by2nd}
                     onChange={(e) => setBy2nd(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={STRINGS.awb.optionalPlaceholder}
                     className="erp-input text-xs"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">TO (Tercer Aeropuerto)</label>
+                  <label className="erp-label">{STRINGS.awb.toThirdAirport}</label>
                   <input
                     type="text"
                     value={to3rd}
                     onChange={(e) => setTo3rd(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={STRINGS.awb.optionalPlaceholder}
                     className="erp-input font-mono text-xs"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">BY (Tercer Transportador)</label>
+                  <label className="erp-label">{STRINGS.awb.byThirdCarrier}</label>
                   <input
                     type="text"
                     value={by3rd}
                     onChange={(e) => setBy3rd(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={STRINGS.awb.optionalPlaceholder}
                     className="erp-input text-xs"
                   />
                 </div>
@@ -1393,13 +1366,14 @@ export default function AwbCreatePage() {
 
             {/* 9-15. Condiciones, Moneda y Valores Declarados */}
             <div className="erp-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600]">
-                9 a 15. Contabilidad, Moneda, Valores Declarados y Manejo
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">6</span>
+                Condiciones, moneda y valores declarados
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-3">
-                  <label className="erp-label">9. TRM (Tasa de Cambio)</label>
+                  <label className="erp-label">{STRINGS.awb.trmStepLabel}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1410,77 +1384,77 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">10. Moneda</label>
+                  <label className="erp-label">{STRINGS.awb.currencyStepLabel}</label>
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value)}
                     className="erp-select text-xs font-bold"
                   >
-                    <option value="USD">USD (Dólares)</option>
-                    <option value="COP">COP (Pesos Colombianos)</option>
-                    <option value="EUR">EUR (Euros)</option>
+                    <option value="USD">{STRINGS.awb.usdOption}</option>
+                    <option value="COP">{STRINGS.awb.copOption}</option>
+                    <option value="EUR">{STRINGS.awb.eurOption}</option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">11. WT/VAL (Flete y Valor)</label>
+                  <label className="erp-label">{STRINGS.awb.wtValStepLabel}</label>
                   <select
                     value={wtValPayment}
                     onChange={(e) => setWtValPayment(e.target.value as any)}
                     className="erp-select text-xs font-bold"
                   >
-                    <option value="PPD">PPD (Prepago)</option>
-                    <option value="COLL">COLL (Al Cobro)</option>
+                    <option value="PPD">{STRINGS.awb.ppdOption}</option>
+                    <option value="COLL">{STRINGS.awb.collOption}</option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">Otros Cargos (Payment)</label>
+                  <label className="erp-label">{STRINGS.awb.otherChargesLabel}</label>
                   <select
                     value={otherPayment}
                     onChange={(e) => setOtherPayment(e.target.value as any)}
                     className="erp-select text-xs font-bold"
                   >
-                    <option value="PPD">PPD (Prepago)</option>
-                    <option value="COLL">COLL (Al Cobro)</option>
+                    <option value="PPD">{STRINGS.awb.ppdOption}</option>
+                    <option value="COLL">{STRINGS.awb.collOption}</option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">13. Valor Declarado Transporte</label>
+                  <label className="erp-label">{STRINGS.awb.declaredValueTransport}</label>
                   <input
                     type="text"
                     value={declaredValueCarriage}
                     onChange={(e) => setDeclaredValueCarriage(e.target.value)}
                     className="erp-input font-mono text-center text-xs"
                   />
-                  <span className="text-[10px] text-muted">Ej: N.V.D. (No Value Declared)</span>
+                  <span className="text-[10px] text-muted">{STRINGS.awb.hintNvd}</span>
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">Valor Declarado Aduana</label>
+                  <label className="erp-label">{STRINGS.awb.declaredValueCustoms}</label>
                   <input
                     type="text"
                     value={declaredValueCustoms}
                     onChange={(e) => setDeclaredValueCustoms(e.target.value)}
                     className="erp-input font-mono text-center text-xs"
                   />
-                  <span className="text-[10px] text-muted">Ej: N.C.V. (No Commercial Value)</span>
+                  <span className="text-[10px] text-muted">{STRINGS.awb.hintNcv}</span>
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="erp-label">14. Seguro</label>
+                  <label className="erp-label">{STRINGS.awb.insuranceStepLabel}</label>
                   <input
                     type="text"
                     value={amountInsurance}
                     onChange={(e) => setAmountInsurance(e.target.value)}
                     className="erp-input font-mono text-center text-xs"
                   />
-                  <span className="text-[10px] text-muted">Ej: N.I.L.</span>
+                  <span className="text-[10px] text-muted">{STRINGS.awb.hintNil}</span>
                 </div>
 
                 <div className="sm:col-span-12">
-                  <label className="erp-label">15. Información de Manejo</label>
+                  <label className="erp-label">{STRINGS.awb.handlingInfoStepLabel}</label>
                   <input
                     type="text"
                     value={handlingInformation}
@@ -1500,16 +1474,16 @@ export default function AwbCreatePage() {
           <div className="space-y-5 animate-fade-in">
             {/* 16. Información de Envío */}
             <div className="erp-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center justify-between">
-                <span>16. Información de Envío & Tarifación IATA</span>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">7</span>
+                <span>{STRINGS.awb.cargoRateStepLabel}</span>
+              </h3>
                 <span className="text-xs font-mono font-bold text-emerald-500">
                   {chargeableWeight} {weightUnit} PESO TARIFADO
                 </span>
-              </h3>
-
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-3">
-                  <label className="erp-label">No. of Pieces RCP (Bultos)</label>
+                  <label className="erp-label">{STRINGS.awb.pieces}</label>
                   <input
                     type="number"
                     min="1"
@@ -1521,7 +1495,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">Gross Weight (Peso Bruto)</label>
+                  <label className="erp-label">{STRINGS.awb.grossWeight}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1534,19 +1508,19 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="erp-label">Kg / lb</label>
+                  <label className="erp-label">{STRINGS.awb.weightUnitLabel}</label>
                   <select
                     value={weightUnit}
                     onChange={(e) => setWeightUnit(e.target.value as any)}
                     className="erp-select font-bold"
                   >
-                    <option value="k">k (Kilos)</option>
-                    <option value="lb">lb (Libras)</option>
+                    <option value="k">{STRINGS.awb.weightUnitKg}</option>
+                    <option value="lb">{STRINGS.awb.weightUnitLb}</option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="erp-label">Rate Class</label>
+                  <label className="erp-label">{STRINGS.awb.rateClassLabel}</label>
                   <input
                     type="text"
                     value={rateClass}
@@ -1556,12 +1530,12 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="erp-label">No. de Artículo</label>
+                  <label className="erp-label">{STRINGS.awb.commodityItemNoLabel}</label>
                   <input
                     type="text"
                     value={commodityItemNo}
                     onChange={(e) => setCommodityItemNo(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={STRINGS.awb.optionalPlaceholder}
                     className="erp-input font-mono text-xs"
                   />
                 </div>
@@ -1571,16 +1545,16 @@ export default function AwbCreatePage() {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold flex items-center gap-1.5">
                       <Calculator className="w-3.5 h-3.5 text-[#ff6600]" />
-                      Dimensiones para Peso Volumétrico (Fórmula Oficial IATA: L × W × H / 6000)
+                      Dimensiones
                     </span>
                     <span className="text-xs text-muted">
-                      Volumétrico Calculado: <strong>{computedVolumetricWeight} kg</strong>
+                      Peso volumen: <strong>{computedVolumetricWeight} kg</strong>
                     </span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-3">
                     <div>
-                      <label className="text-[10px] text-muted font-semibold block">Largo (cm)</label>
+                      <label className="text-[10px] text-muted font-semibold block">{STRINGS.awb.lengthCm}</label>
                       <input
                         type="number"
                         placeholder="0"
@@ -1590,7 +1564,7 @@ export default function AwbCreatePage() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-muted font-semibold block">Ancho (cm)</label>
+                      <label className="text-[10px] text-muted font-semibold block">{STRINGS.awb.widthCm}</label>
                       <input
                         type="number"
                         placeholder="0"
@@ -1600,7 +1574,7 @@ export default function AwbCreatePage() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-muted font-semibold block">Alto (cm)</label>
+                      <label className="text-[10px] text-muted font-semibold block">{STRINGS.awb.heightCm}</label>
                       <input
                         type="number"
                         placeholder="0"
@@ -1614,14 +1588,14 @@ export default function AwbCreatePage() {
 
                 {/* Tarificación */}
                 <div className="sm:col-span-4">
-                  <label className="erp-label">Modalidad de Rate / Charge</label>
+                  <label className="erp-label">{STRINGS.awb.rateChargeTypeLabel}</label>
                   <select
                     value={rateChargeType}
                     onChange={(e) => setRateChargeType(e.target.value as any)}
                     className="erp-select text-xs font-bold"
                   >
                     <option value="numeric">Tarifa por Kilo ({currency}/kg)</option>
-                    <option value="as_agreed">AS AGREED (Confidencial)</option>
+                    <option value="as_agreed">{STRINGS.awb.rateChargeAsAgreed}</option>
                   </select>
                 </div>
 
@@ -1640,7 +1614,7 @@ export default function AwbCreatePage() {
 
                 <div className="sm:col-span-4 flex items-center p-3 rounded-lg bg-surface-raised border mt-auto" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div>
-                    <span className="text-[10px] font-bold text-muted block uppercase">Total (Weight Charge)</span>
+                    <span className="text-[10px] font-bold text-muted block uppercase">{STRINGS.awb.weightChargeTotal}</span>
                     <span className="font-mono text-sm font-bold text-emerald-500">
                       {rateChargeType === 'as_agreed' ? 'AS AGREED' : `${currency} ${computedWeightCharge.toFixed(2)}`}
                     </span>
@@ -1648,7 +1622,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-12">
-                  <label className="erp-label">Nature and Quantity of Goods (incl. Dimensions or Volume)</label>
+                  <label className="erp-label">{STRINGS.awb.natureAndQuantityGoods}</label>
                   <textarea
                     rows={4}
                     value={natureAndQuantity}
@@ -1668,7 +1642,7 @@ export default function AwbCreatePage() {
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-6">
                   <div className="flex items-center justify-between">
-                    <label className="erp-label">17. Otros Cargos - Línea 1</label>
+                    <label className="erp-label">{STRINGS.awb.otherChargesLabel}</label>
                     <button
                       type="button"
                       onClick={() => handleCalcFs(0.26)}
@@ -1681,13 +1655,13 @@ export default function AwbCreatePage() {
                     type="text"
                     value={otherChargesLine1}
                     onChange={(e) => setOtherChargesLine1(e.target.value)}
-                    placeholder="FS: 0,26 X KILO"
+                    placeholder={STRINGS.awb.placeholderFsExample}
                     className="erp-input text-xs font-mono"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">Total Cargos Transportador (Due Carrier)</label>
+                  <label className="erp-label">{STRINGS.awb.dueCarrierTotal}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1698,7 +1672,7 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="erp-label">Total Cargos Agente (Due Agent)</label>
+                  <label className="erp-label">{STRINGS.awb.dueAgentTotal}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1709,8 +1683,8 @@ export default function AwbCreatePage() {
                 </div>
 
                 {/* 19. Firmas */}
-                <div className="sm:col-span-6">
-                  <label className="erp-label">19. Lugar de Ejecución (at place)</label>
+                <div className="sm:col-span-4">
+                  <label className="erp-label">{STRINGS.awb.executionPlaceStepLabel}</label>
                   <input
                     type="text"
                     value={executedPlace}
@@ -1719,13 +1693,13 @@ export default function AwbCreatePage() {
                   />
                 </div>
 
-                <div className="sm:col-span-6">
-                  <label className="erp-label">Firma Transportador Emisor</label>
-                  <input
-                    type="text"
+                <div className="sm:col-span-8">
+                  <label className="erp-label">{STRINGS.awb.carrierSignatureLabel}</label>
+                  <textarea
+                    rows={2}
                     value={carrierSignature}
                     onChange={(e) => setCarrierSignature(e.target.value)}
-                    className="erp-input text-xs font-bold"
+                    className="erp-input text-xs font-bold resize-none leading-relaxed"
                   />
                 </div>
 
@@ -1738,7 +1712,7 @@ export default function AwbCreatePage() {
                     </span>
                   </div>
                   <div className="text-right text-xs text-muted">
-                    <span>Modalidad de Cobro: <strong>{wtValPayment === 'PPD' ? 'PREPAGO (PPD)' : 'AL COBRO (COLL)'}</strong></span>
+                    <span>{STRINGS.awb.paymentModePrefix} <strong>{wtValPayment === 'PPD' ? 'PREPAGO (PPD)' : 'AL COBRO (COLL)'}</strong></span>
                   </div>
                 </div>
               </div>
@@ -1767,7 +1741,7 @@ export default function AwbCreatePage() {
                 className="erp-btn-primary text-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Agregar Guía Hija</span>
+                <span>{STRINGS.awb.addHouseAwb}</span>
               </button>
             </div>
 
@@ -1783,16 +1757,16 @@ export default function AwbCreatePage() {
                   className="erp-btn-secondary text-xs mx-auto"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Crear Guía Hija 1</span>
+                  <span>{STRINGS.awb.addHouseAwb}</span>
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
                 {hawbs.map((h, idx) => (
                   <div key={h.id} className="erp-card p-5 space-y-4 relative border-l-4 border-l-[#ff6600]">
-                    <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <span className="text-xs font-mono font-bold text-[#ff6600]">
-                        DATOS DE LA GUÍA HIJA {idx + 1} — No. Guía Hija:
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <div className="flex items-center gap-2 flex-wrap text-xs font-mono font-bold text-[#ff6600]">
+                        <span>DATOS DE LA GUÍA HIJA {idx + 1} — No. Guía Hija:</span>
                         <input
                           type="text"
                           value={h.hawb_number}
@@ -1801,15 +1775,15 @@ export default function AwbCreatePage() {
                             updated[idx].hawb_number = e.target.value;
                             setHawbs(updated);
                           }}
-                          className="erp-input inline-block w-36 ml-2 py-0.5 px-2 text-xs font-mono font-bold"
+                          className="erp-input w-36 py-0.5 px-2 text-xs font-mono font-bold"
                         />
-                      </span>
+                      </div>
 
                       <button
                         type="button"
                         onClick={() => handleRemoveHawb(h.id)}
-                        className="erp-icon-btn text-rose-500"
-                        title="Eliminar Guía Hija"
+                        className="erp-icon-btn text-rose-500 self-end sm:self-auto"
+                        title={STRINGS.awb.removeHouseAwb}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1818,10 +1792,10 @@ export default function AwbCreatePage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Remitente Guía Hija */}
                       <div className="space-y-2">
-                        <label className="text-[11px] font-bold uppercase text-muted">2. Remitente (Guía Hija)</label>
+                        <label className="text-[11px] font-bold uppercase text-muted">{STRINGS.awb.houseAwbShipperTitle}</label>
                         <input
                           type="text"
-                          placeholder="Nombre Remitente Final"
+                          placeholder={STRINGS.awb.houseAwbShipperName}
                           value={h.shipper_name}
                           onChange={(e) => {
                             const updated = [...hawbs];
@@ -1833,7 +1807,7 @@ export default function AwbCreatePage() {
                         <div className="grid grid-cols-2 gap-2">
                           <input
                             type="text"
-                            placeholder="NIT / Documento"
+                            placeholder={STRINGS.common.nit}
                             value={h.shipper_nit}
                             onChange={(e) => {
                               const updated = [...hawbs];
@@ -1844,7 +1818,7 @@ export default function AwbCreatePage() {
                           />
                           <input
                             type="text"
-                            placeholder="Ciudad, País"
+                            placeholder={STRINGS.awb.fieldCityCountryLabel}
                             value={h.shipper_city_country}
                             onChange={(e) => {
                               const updated = [...hawbs];
@@ -1858,10 +1832,10 @@ export default function AwbCreatePage() {
 
                       {/* Consignatario Guía Hija */}
                       <div className="space-y-2">
-                        <label className="text-[11px] font-bold uppercase text-muted">3. Consignatario (Guía Hija)</label>
+                        <label className="text-[11px] font-bold uppercase text-muted">{STRINGS.awb.houseAwbConsigneeTitle}</label>
                         <input
                           type="text"
-                          placeholder="Nombre Consignatario Final"
+                          placeholder={STRINGS.awb.houseAwbConsigneeName}
                           value={h.consignee_name}
                           onChange={(e) => {
                             const updated = [...hawbs];
@@ -1873,7 +1847,7 @@ export default function AwbCreatePage() {
                         <div className="grid grid-cols-2 gap-2">
                           <input
                             type="text"
-                            placeholder="RFC / Tax ID"
+                            placeholder={STRINGS.common.nit}
                             value={h.consignee_tax_id}
                             onChange={(e) => {
                               const updated = [...hawbs];
@@ -1884,7 +1858,7 @@ export default function AwbCreatePage() {
                           />
                           <input
                             type="text"
-                            placeholder="Ciudad, País"
+                            placeholder={STRINGS.awb.fieldCityCountryLabel}
                             value={h.consignee_city_country}
                             onChange={(e) => {
                               const updated = [...hawbs];
@@ -1899,7 +1873,7 @@ export default function AwbCreatePage() {
                       {/* Carga Guía Hija */}
                       <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-4 gap-3">
                         <div>
-                          <label className="text-[10px] text-muted font-bold block">16. Bultos (Pieces)</label>
+                          <label className="text-[10px] text-muted font-bold block">{STRINGS.awb.houseAwbPiecesTitle}</label>
                           <input
                             type="number"
                             value={h.pieces}
@@ -1912,7 +1886,7 @@ export default function AwbCreatePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-muted font-bold block">Gross Weight (kg)</label>
+                          <label className="text-[10px] text-muted font-bold block">{STRINGS.awb.grossWeight} (kg)</label>
                           <input
                             type="number"
                             step="0.1"
@@ -1926,7 +1900,7 @@ export default function AwbCreatePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-muted font-bold block">Rate / Charge Display</label>
+                          <label className="text-[10px] text-muted font-bold block">{STRINGS.awb.rateChargeDisplayLabel}</label>
                           <input
                             type="text"
                             value={h.rate_charge_display}
@@ -1939,7 +1913,7 @@ export default function AwbCreatePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-muted font-bold block">Total Display</label>
+                          <label className="text-[10px] text-muted font-bold block">{STRINGS.awb.totalDisplayLabel}</label>
                           <input
                             type="text"
                             value={h.total_charge_display}
@@ -1954,7 +1928,7 @@ export default function AwbCreatePage() {
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="text-[10px] text-muted font-bold block">Naturaleza y Cantidad de Mercancía</label>
+                        <label className="text-[10px] text-muted font-bold block">{STRINGS.awb.natureAndQuantityGoods}</label>
                         <textarea
                           rows={2}
                           value={h.nature_and_quantity}
@@ -1985,12 +1959,12 @@ export default function AwbCreatePage() {
             className={`erp-btn-secondary ${currentStep === 1 ? 'opacity-40 cursor-not-allowed' : ''}`}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Anterior</span>
+            <span>{STRINGS.common.prev}</span>
           </button>
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted font-semibold hidden sm:inline">
-              Paso {currentStep} de {totalSteps}
+              {STRINGS.common.step} {currentStep} {STRINGS.common.of} {totalSteps}
             </span>
 
             {currentStep < totalSteps ? (
@@ -1999,7 +1973,7 @@ export default function AwbCreatePage() {
                 onClick={handleNextStep}
                 className="erp-btn-primary"
               >
-                <span>Siguiente</span>
+                <span>{STRINGS.common.next}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
@@ -2010,12 +1984,60 @@ export default function AwbCreatePage() {
                 className="erp-btn-primary"
               >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'Guardando...' : 'Finalizar y Guardar Guía Aérea'}</span>
+                <span>{saving ? STRINGS.common.saving : STRINGS.awb.finishAndSave}</span>
               </button>
             )}
           </div>
         </div>
       </form>
+
+      {/* MODAL DE VISTA PREVIA (IDÉNTICO A BL) */}
+      {showPreviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm animate-fadeIn">
+          <div
+            className="erp-card w-full max-w-6xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+            style={{ background: 'var(--surface-default)' }}
+          >
+            {/* MODAL HEADER */}
+            <div className="flex items-center justify-between p-3.5 border-b border-[var(--border-default)] shrink-0">
+              <div className="flex items-center gap-2">
+                <Plane className="w-5 h-5 text-[#ff6600]" />
+                <h3 className="font-bold text-sm tracking-wide" style={{ color: 'var(--text-primary)' }}>
+                  {STRINGS.common.preview} — {airlineCode ? `${airlineCode}-${awbNumber}` : 'DRAFT'}
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="erp-btn-primary py-1 px-3 text-xs flex items-center gap-1.5"
+                  title={STRINGS.common.exportPdf}
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{STRINGS.common.exportPdf}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(false)}
+                  className="erp-icon-btn p-1"
+                  title={STRINGS.common.close}
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* MODAL BODY (IFRAME HTML DOCUMENT) */}
+            <div className="flex-1 overflow-auto p-2 bg-[#525659] flex items-center justify-center min-h-[480px]">
+              <iframe
+                title={STRINGS.common.preview}
+                srcDoc={previewHtmlContent}
+                className="w-full h-full min-h-[560px] bg-white rounded shadow-lg border-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

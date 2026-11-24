@@ -5,9 +5,6 @@ import {
   Save,
   Loader2,
   AlertCircle,
-  Ship,
-  Plane,
-  Truck,
   Building,
   Calendar,
   FileText,
@@ -16,6 +13,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { ShippingInstructionService } from '../services/commercialService';
+import type { ShippingInstruction } from '../types/commercial';
 import {
   INCOTERMS,
   CARGO_TYPES,
@@ -29,6 +27,8 @@ import {
   serializeDateForDb,
   serializeDateTimeForDb
 } from '../lib/dateUtils';
+import { STRINGS } from '../constants/strings';
+import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 import { useAuth } from '../context/AuthContext';
 import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
 
@@ -45,6 +45,10 @@ export const ShipmentCreatePage: React.FC = () => {
   // Companies for tracking portal assignment
   const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+
+  // Instrucciones disponibles para autorellenar la operación
+  const [availableInstructions, setAvailableInstructions] = useState<ShippingInstruction[]>([]);
+  const [selectedInstructionId, setSelectedInstructionId] = useState<string>(instructionId || '');
 
   // Form state
   const [doNumber, setDoNumber] = useState('');
@@ -74,111 +78,139 @@ export const ShipmentCreatePage: React.FC = () => {
   // Observation
   const [initialObservation, setInitialObservation] = useState('');
 
-  // Load companies and prefill from instruction if passed
+  const handleApplyInstruction = (inst: ShippingInstruction, comps?: { id: string; name: string }[]) => {
+    setSelectedInstructionId(inst.id);
+    setDoNumber(inst.do_number || '');
+
+    const viaUpper = (inst.via || '').toUpperCase();
+    if (viaUpper.includes('AER') || viaUpper.includes('AIR')) {
+      setShipmentType('air');
+    } else if (viaUpper.includes('TERR') || viaUpper.includes('LAND')) {
+      setShipmentType('land');
+    } else {
+      setShipmentType('maritime');
+    }
+
+    if (inst.incoterm) {
+      setIncoterm(inst.incoterm);
+    }
+
+    if (inst.tipo_de_embarque === 'EXPORTACION') {
+      setExporter(inst.cliente);
+      if (inst.complemento) setConsignee(inst.complemento);
+    } else {
+      setConsignee(inst.cliente);
+    }
+
+    const compList = comps || companies;
+    if (inst.cliente) {
+      const clientLower = inst.cliente.toLowerCase().trim();
+      const matched = compList.find(
+        (c) =>
+          c.name.toLowerCase().trim() === clientLower ||
+          clientLower.includes(c.name.toLowerCase().trim()) ||
+          c.name.toLowerCase().trim().includes(clientLower)
+      );
+      if (matched) {
+        setSelectedCompanyId(matched.id);
+      }
+    }
+
+    if (inst.ruta) {
+      const parts = inst.ruta.split(/[-–/]/);
+      if (parts.length >= 2) {
+        setOrigin(parts[0].trim());
+        setDestination(parts[1].trim());
+      } else {
+        setOrigin(inst.ruta.trim());
+      }
+    }
+
+    if (inst.concepts && inst.concepts.length > 0) {
+      const firstCarrier =
+        inst.concepts.find((c) => c.proveedor && !c.proveedor.toLowerCase().includes('ingelox'))?.proveedor ||
+        inst.concepts.find((c) => c.proveedor)?.proveedor;
+      if (firstCarrier) {
+        setCarrier(firstCarrier);
+      }
+    }
+
+    if (inst.modalidad) {
+      const matchedCt = CARGO_TYPES.find(
+        (ct) =>
+          inst.modalidad.toLowerCase().includes(ct.value.toLowerCase()) ||
+          ct.label.toLowerCase().includes(inst.modalidad.toLowerCase())
+      );
+      if (matchedCt) setCargoType(matchedCt.value);
+    }
+
+    let obs = `Apertura de tráfico desde Instrucción de Embarque DO: ${inst.do_number}.\nVía: ${inst.via} | Modalidad: ${inst.modalidad || '--'} | Comercial: ${inst.comercial || '--'}.`;
+    if (inst.comentarios) {
+      obs += `\nNotas operativas: ${inst.comentarios}`;
+    }
+    if (inst.concepts && inst.concepts.length > 0) {
+      obs +=
+        `\nConceptos instruidos:\n` +
+        inst.concepts
+          .map(
+            (c) =>
+              `• ${c.concepto}: Venta ${c.moneda_venta || 'USD'} ${c.venta || '0'} | Costo ${c.moneda_costo || 'USD'} ${c.costo || '0'} (${c.proveedor || 'S/P'})`
+          )
+          .join('\n');
+    }
+    setInitialObservation(obs);
+  };
+
+  // Load companies and instructions
   useEffect(() => {
     const initData = async () => {
       let loadedComps: { id: string; name: string }[] = [];
       try {
-        const { data: compList } = await supabase
-          .from('companies')
-          .select('id, name')
-          .order('name', { ascending: true });
-        loadedComps = (compList as { id: string; name: string }[]) || [];
+        const [compRes, instList] = await Promise.all([
+          supabase.from('companies').select('id, name').order('name', { ascending: true }),
+          ShippingInstructionService.getInstructions(),
+        ]);
+        loadedComps = (compRes.data as { id: string; name: string }[]) || [];
         setCompanies(loadedComps);
-      } catch (err) {
-        console.error('Error cargando empresas:', err);
-      }
+        setAvailableInstructions(instList);
 
-      if (instructionId) {
-        try {
-          const inst = await ShippingInstructionService.getInstructionById(instructionId);
+        if (instructionId) {
+          const inst = instList.find((i) => i.id === instructionId) || (await ShippingInstructionService.getInstructionById(instructionId));
           if (inst) {
-            setDoNumber(inst.do_number || '');
-
-            const viaUpper = (inst.via || '').toUpperCase();
-            if (viaUpper.includes('AER') || viaUpper.includes('AIR')) {
-              setShipmentType('air');
-            } else if (viaUpper.includes('TERR') || viaUpper.includes('LAND')) {
-              setShipmentType('land');
-            } else {
-              setShipmentType('maritime');
-            }
-
-            if (inst.incoterm) {
-              setIncoterm(inst.incoterm);
-            }
-
-            if (inst.cliente) {
-              setConsignee(inst.cliente);
-              const clientLower = inst.cliente.toLowerCase().trim();
-              const matched = loadedComps.find(
-                c => c.name.toLowerCase().trim() === clientLower ||
-                     clientLower.includes(c.name.toLowerCase().trim()) ||
-                     c.name.toLowerCase().trim().includes(clientLower)
-              );
-              if (matched) {
-                setSelectedCompanyId(matched.id);
-              }
-            }
-
-            if (inst.ruta) {
-              const parts = inst.ruta.split(/[-–/]/);
-              if (parts.length >= 2) {
-                setOrigin(parts[0].trim());
-                setDestination(parts[1].trim());
-              } else {
-                setOrigin(inst.ruta.trim());
-              }
-            }
-
-            if (inst.concepts && inst.concepts.length > 0) {
-              const firstCarrier = inst.concepts.find(c => c.proveedor)?.proveedor;
-              if (firstCarrier) {
-                setCarrier(firstCarrier);
-              }
-            }
-
-            let obs = `Apertura de tráfico desde Instrucción de Embarque DO: ${inst.do_number}. Vía: ${inst.via} | Modalidad: ${inst.modalidad || '--'}. Comercial: ${inst.comercial || '--'}.`;
-            if (inst.comentarios) {
-              obs += `\nNotas operativas: ${inst.comentarios}`;
-            }
-            if (inst.concepts && inst.concepts.length > 0) {
-              obs += `\nConceptos cotizados/instruidos:\n` + inst.concepts.map(c => `• ${c.concepto}: Tarifa Venta ${c.moneda_venta || 'USD'} ${c.venta || '0'} | Costo ${c.moneda_costo || 'USD'} ${c.costo || '0'} (${c.proveedor || 'S/P'})`).join('\n');
-            }
-            setInitialObservation(obs);
+            handleApplyInstruction(inst, loadedComps);
           }
-        } catch (err) {
-          console.error('Error al precargar instrucción:', err);
+        } else {
+          // Restaurar borrador previo si existe y el usuario no venía desde una instrucción
+          const draft = loadFormDraft<any>('shipment_create');
+          if (draft) {
+            if (draft.doNumber) setDoNumber(draft.doNumber);
+            if (draft.shipmentType) setShipmentType(draft.shipmentType);
+            if (draft.currentStatus) setCurrentStatus(draft.currentStatus);
+            if (draft.exporter) setExporter(draft.exporter);
+            if (draft.consignee) setConsignee(draft.consignee);
+            if (draft.origin) setOrigin(draft.origin);
+            if (draft.destination) setDestination(draft.destination);
+            if (draft.carrier) setCarrier(draft.carrier);
+            if (draft.flightVessel) setFlightVessel(draft.flightVessel);
+            if (draft.airWaybill) setAirWaybill(draft.airWaybill);
+            if (draft.containerNumber) setContainerNumber(draft.containerNumber);
+            if (draft.incoterm) setIncoterm(draft.incoterm);
+            if (draft.cargoType) setCargoType(draft.cargoType);
+            if (draft.freeDays) setFreeDays(draft.freeDays);
+            if (draft.bookingStatus) setBookingStatus(draft.bookingStatus);
+            if (draft.inspectionStatus) setInspectionStatus(draft.inspectionStatus);
+            if (draft.etd) setEtd(draft.etd);
+            if (draft.eta) setEta(draft.eta);
+            if (draft.atd) setAtd(draft.atd);
+            if (draft.ata) setAta(draft.ata);
+            if (draft.documentaryCutoff) setDocumentaryCutoff(draft.documentaryCutoff);
+            if (draft.initialObservation) setInitialObservation(draft.initialObservation);
+            if (draft.selectedCompanyId) setSelectedCompanyId(draft.selectedCompanyId);
+            setDraftRestored(true);
+          }
         }
-      } else {
-        // Restaurar borrador previo si existe y el usuario no venía desde una instrucción
-        const draft = loadFormDraft<any>('shipment_create');
-        if (draft) {
-          if (draft.doNumber) setDoNumber(draft.doNumber);
-          if (draft.shipmentType) setShipmentType(draft.shipmentType);
-          if (draft.currentStatus) setCurrentStatus(draft.currentStatus);
-          if (draft.exporter) setExporter(draft.exporter);
-          if (draft.consignee) setConsignee(draft.consignee);
-          if (draft.origin) setOrigin(draft.origin);
-          if (draft.destination) setDestination(draft.destination);
-          if (draft.carrier) setCarrier(draft.carrier);
-          if (draft.flightVessel) setFlightVessel(draft.flightVessel);
-          if (draft.airWaybill) setAirWaybill(draft.airWaybill);
-          if (draft.containerNumber) setContainerNumber(draft.containerNumber);
-          if (draft.incoterm) setIncoterm(draft.incoterm);
-          if (draft.cargoType) setCargoType(draft.cargoType);
-          if (draft.freeDays) setFreeDays(draft.freeDays);
-          if (draft.bookingStatus) setBookingStatus(draft.bookingStatus);
-          if (draft.inspectionStatus) setInspectionStatus(draft.inspectionStatus);
-          if (draft.etd) setEtd(draft.etd);
-          if (draft.eta) setEta(draft.eta);
-          if (draft.atd) setAtd(draft.atd);
-          if (draft.ata) setAta(draft.ata);
-          if (draft.documentaryCutoff) setDocumentaryCutoff(draft.documentaryCutoff);
-          if (draft.initialObservation) setInitialObservation(draft.initialObservation);
-          if (draft.selectedCompanyId) setSelectedCompanyId(draft.selectedCompanyId);
-          setDraftRestored(true);
-        }
+      } catch (err) {
+        console.error('Error cargando datos iniciales:', err);
       }
     };
 
@@ -230,7 +262,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
     const cleanDo = doNumber.trim().toUpperCase();
     if (!cleanDo) {
-      setErrorMsg('El número de DO / Operación es obligatorio.');
+      setErrorMsg('El número de DO es obligatorio.');
       return;
     }
     if (!origin.trim() || !destination.trim()) {
@@ -315,13 +347,13 @@ export const ShipmentCreatePage: React.FC = () => {
             type="button"
             onClick={() => navigate('/operations')}
             className="erp-btn-secondary p-2"
-            aria-label="Volver a Control de Tráfico"
+            aria-label={STRINGS.shipmentDetail.backToOperations}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="erp-page-title">Registrar Nueva Operación</h1>
-            <p className="erp-page-subtitle">Ingreso centralizado de expediente de tráfico</p>
+            <h1 className="erp-page-title">{STRINGS.shipmentCreate.titleNew}</h1>
+            <p className="erp-page-subtitle">{STRINGS.shipmentCreate.subtitleNew}</p>
           </div>
         </div>
 
@@ -334,32 +366,24 @@ export const ShipmentCreatePage: React.FC = () => {
           {saving ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Guardando expediente...</span>
+              <span>{STRINGS.shipmentCreate.savingShipment}</span>
             </>
           ) : (
             <>
               <Save className="w-4 h-4" />
-              <span>Guardar Operación</span>
+              <span>{STRINGS.shipmentCreate.saveShipment}</span>
             </>
           )}
         </button>
       </div>
 
-      {draftRestored && (
-        <div className="erp-badge-emerald w-full p-3 rounded-xl flex items-center justify-between text-xs">
-          <span>Borrador restaurado automáticamente. Tu progreso no se perdió al cambiar de página.</span>
-          <button
-            type="button"
-            onClick={() => {
-              clearFormDraft('shipment_create');
-              setDraftRestored(false);
-            }}
-            className="underline cursor-pointer text-[10px] ml-3 text-emerald-700 dark:text-emerald-300"
-          >
-            Descartar borrador
-          </button>
-        </div>
-      )}
+      <DraftNoticeBanner
+        draftNotice={draftRestored ? STRINGS.shipmentCreate.draftRestoredMsg : null}
+        onDiscard={() => {
+          clearFormDraft('shipment_create');
+          setDraftRestored(false);
+        }}
+      />
 
       {errorMsg && (
         <div className="erp-badge-danger w-full p-4 rounded-xl flex items-start gap-3 text-xs justify-start">
@@ -373,29 +397,57 @@ export const ShipmentCreatePage: React.FC = () => {
         {/* SECCIÓN 1: Identificación y Modo */}
         <div className="erp-card">
           <h2 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-            <Tag className="w-4 h-4" /> 1. Identificación y Modalidad
+            <Tag className="w-4 h-4" /> {STRINGS.shipmentCreate.generalSection}
           </h2>
+
+          {/* Autocompletar con información de Instrucción de Embarque */}
+          <div className="erp-card-subtle space-y-2 mb-4">
+            <div className="flex items-center justify-between">
+              <label className="erp-label mb-0 flex items-center gap-1.5 font-bold" style={{ color: 'var(--brand-orange-text)' }}>
+                <FileText className="w-4 h-4 text-orange-500" />
+                {STRINGS.common.autofillFromInstruction}
+              </label>
+              {selectedInstructionId && (
+                <span className="text-[10px] erp-badge-emerald px-2 py-0.5">
+                  Instrucción DO: {doNumber}
+                </span>
+              )}
+            </div>
+            <select
+              value={selectedInstructionId}
+              onChange={(e) => {
+                const found = availableInstructions.find((i) => i.id === e.target.value);
+                if (found) handleApplyInstruction(found);
+              }}
+              className="erp-select font-mono text-xs"
+            >
+              <option value="">{STRINGS.common.selectInstructionPlaceholder}</option>
+              {availableInstructions.map((i) => (
+                <option key={i.id} value={i.id}>
+                  DO: {i.do_number} - {i.cliente} ({i.via} | {i.ruta || 'Sin ruta'} | {i.tipo_de_embarque || 'OP'})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="erp-label">
-                Número de DO / Referencia *
+                {STRINGS.common.doNumber} *
               </label>
               <input
                 type="text"
                 required
                 value={doNumber}
                 onChange={(e) => setDoNumber(e.target.value)}
-                placeholder="Ej: EXP-26042 o IMP-10892"
+                placeholder={STRINGS.shipmentCreate.doPlaceholder}
                 className="erp-input font-mono font-bold uppercase"
               />
-              <span className="text-[10px] mt-1 block" style={{ color: 'var(--text-muted)' }}>
-                Prefijo EXP / X = Exportación, IMP / M = Importación
-              </span>
             </div>
 
             <div>
               <label className="erp-label">
-                Modo de Transporte *
+                {STRINGS.common.viaLabel} *
               </label>
               <div className="grid grid-cols-3 gap-2">
                 <button
@@ -407,8 +459,7 @@ export const ShipmentCreatePage: React.FC = () => {
                       : 'erp-btn-secondary'
                   }`}
                 >
-                  <Ship className="w-4 h-4 mb-1" />
-                  <span>Marítimo</span>
+                  <span>{STRINGS.common.transportMaritime}</span>
                 </button>
                 <button
                   type="button"
@@ -419,8 +470,7 @@ export const ShipmentCreatePage: React.FC = () => {
                       : 'erp-btn-secondary'
                   }`}
                 >
-                  <Plane className="w-4 h-4 mb-1" />
-                  <span>Aéreo</span>
+                  <span>{STRINGS.common.transportAir}</span>
                 </button>
                 <button
                   type="button"
@@ -431,15 +481,14 @@ export const ShipmentCreatePage: React.FC = () => {
                       : 'erp-btn-secondary'
                   }`}
                 >
-                  <Truck className="w-4 h-4 mb-1" />
-                  <span>Terrestre</span>
+                  <span>{STRINGS.common.transportLand}</span>
                 </button>
               </div>
             </div>
 
             <div>
               <label className="erp-label">
-                Estado Operativo Inicial
+                {STRINGS.common.initialStatusLabel}
               </label>
               <select
                 value={currentStatus}
@@ -464,54 +513,54 @@ export const ShipmentCreatePage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="erp-label">
-                Exportador
+                {STRINGS.common.shipperLabel}
               </label>
               <input
                 type="text"
                 value={exporter}
                 onChange={(e) => setExporter(e.target.value)}
-                placeholder="Nombre o Razón Social"
+                placeholder={STRINGS.shipmentCreate.shipperPlaceholder}
                 className="erp-input"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Consignatario
+                {STRINGS.common.consigneeLabel}
               </label>
               <input
                 type="text"
                 value={consignee}
                 onChange={(e) => setConsignee(e.target.value)}
-                placeholder="Nombre o Razón Social"
+                placeholder={STRINGS.shipmentCreate.consigneePlaceholder}
                 className="erp-input"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Puerto / Ciudad de Origen *
+                {STRINGS.common.origin} *
               </label>
               <input
                 type="text"
                 required
                 value={origin}
                 onChange={(e) => setOrigin(e.target.value)}
-                placeholder="Ej: Cartagena, Buenaventura, Miami"
+                placeholder={STRINGS.shipmentCreate.originPlaceholder}
                 className="erp-input"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Puerto / Ciudad de Destino *
+                {STRINGS.common.destination} *
               </label>
               <input
                 type="text"
                 required
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
-                placeholder="Ej: Rotterdam, Manzanillo, Bogotá"
+                placeholder={STRINGS.shipmentCreate.destinationPlaceholder}
                 className="erp-input"
               />
             </div>
@@ -520,18 +569,15 @@ export const ShipmentCreatePage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <label className="erp-label mb-0.5">
-                    Asignar Empresa del Portal de Clientes (Tracking)
+                    {STRINGS.shipmentCreate.assignPortalCompanyLabel}
                   </label>
-                  <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    Permite que el cliente visualice esta carga en tiempo real desde <strong>como-va-mi-carga.ingelox.com.co</strong>.
-                  </p>
                 </div>
                 <select
                   value={selectedCompanyId}
                   onChange={(e) => setSelectedCompanyId(e.target.value)}
                   className="erp-select sm:w-80 text-xs"
                 >
-                  <option value="">-- Sin asignar al portal aún --</option>
+                  <option value="">{STRINGS.shipmentCreate.noPortalAssignedOption}</option>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -551,52 +597,52 @@ export const ShipmentCreatePage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="erp-label">
-                Transportador
+                {STRINGS.common.carrierLabel}
               </label>
               <input
                 type="text"
                 value={carrier}
                 onChange={(e) => setCarrier(e.target.value)}
-                placeholder="Ej: Maersk, Evergreen, Avianca"
+                placeholder={STRINGS.shipmentCreate.carrierPlaceholder}
                 className="erp-input"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Motonave / Vuelo / Placa
+                {STRINGS.shipmentDetail.vesselFlightPlateLabel}
               </label>
               <input
                 type="text"
                 value={flightVessel}
                 onChange={(e) => setFlightVessel(e.target.value)}
-                placeholder="Ej: SEASPAN FUZHOU 012E"
+                placeholder={STRINGS.shipmentCreate.placeholderVessel}
                 className="erp-input"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Documento de Transporte / Booking
+                {STRINGS.common.transportDoc}
               </label>
               <input
                 type="text"
                 value={airWaybill}
                 onChange={(e) => setAirWaybill(e.target.value)}
-                placeholder="Ej: DOCAU26042A"
+                placeholder={STRINGS.shipmentCreate.placeholderDoc}
                 className="erp-input font-mono"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Contenedor(es)
+                {STRINGS.common.container}
               </label>
               <input
                 type="text"
                 value={containerNumber}
                 onChange={(e) => setContainerNumber(e.target.value)}
-                placeholder="MSCU1234567, TCLU7654321 o LCL"
+                placeholder={STRINGS.shipmentCreate.containerPlaceholder}
                 className="erp-input font-mono uppercase"
               />
             </div>
@@ -606,12 +652,12 @@ export const ShipmentCreatePage: React.FC = () => {
         {/* SECCIÓN 4: Fechas y Tiempos */}
         <div className="erp-card">
           <h2 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-            <Calendar className="w-4 h-4" /> 4. Cronograma y Fechas (Hora Local)
+            <Calendar className="w-4 h-4" /> 4. Cronograma y Fechas
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             <div>
               <label className="erp-label">
-                ETD
+                {STRINGS.common.etd}
               </label>
               <input
                 type="date"
@@ -623,7 +669,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                ETA
+                {STRINGS.common.eta}
               </label>
               <input
                 type="date"
@@ -635,7 +681,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                ATD
+                {STRINGS.common.atd}
               </label>
               <input
                 type="datetime-local"
@@ -647,7 +693,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                ATA
+                {STRINGS.common.ata}
               </label>
               <input
                 type="datetime-local"
@@ -659,7 +705,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                Cutoff Documental
+                {STRINGS.common.cutoffLabel}
               </label>
               <input
                 type="datetime-local"
@@ -679,7 +725,7 @@ export const ShipmentCreatePage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
             <div>
               <label className="erp-label">
-                Incoterm
+                {STRINGS.common.incoterm}
               </label>
               <select
                 value={incoterm}
@@ -694,7 +740,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                Tipo de Carga
+                {STRINGS.common.cargoTypeLabel}
               </label>
               <select
                 value={cargoType}
@@ -709,7 +755,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                Estado de Booking
+                {STRINGS.common.bookingStatusLabel}
               </label>
               <select
                 value={bookingStatus}
@@ -724,21 +770,21 @@ export const ShipmentCreatePage: React.FC = () => {
 
             <div>
               <label className="erp-label">
-                Días Libres
+                {STRINGS.operations.tabFreeDaysAlert}
               </label>
               <input
                 type="number"
                 min="0"
                 value={freeDays}
                 onChange={(e) => setFreeDays(e.target.value)}
-                placeholder="Ej: 14"
+                placeholder={STRINGS.shipmentCreate.placeholderFreeDays}
                 className="erp-input font-mono"
               />
             </div>
 
             <div>
               <label className="erp-label">
-                Inspección Aduanera
+                {STRINGS.shipmentDetail.customsInspectionLabel}
               </label>
               <select
                 value={inspectionStatus}
@@ -754,13 +800,13 @@ export const ShipmentCreatePage: React.FC = () => {
 
           <div>
             <label className="erp-label">
-              Observaciones iniciales
+              {STRINGS.common.notes}
             </label>
             <textarea
               rows={3}
               value={initialObservation}
               onChange={(e) => setInitialObservation(e.target.value)}
-              placeholder="Instrucciones especiales, detalle de mercancía, comentarios para el cliente o el equipo..."
+              placeholder={STRINGS.shipmentCreate.placeholderNotes}
               className="erp-textarea"
             />
           </div>
@@ -773,7 +819,7 @@ export const ShipmentCreatePage: React.FC = () => {
             onClick={() => navigate('/operations')}
             className="erp-btn-secondary"
           >
-            Cancelar
+            {STRINGS.common.cancel}
           </button>
           <button
             type="submit"
@@ -783,12 +829,12 @@ export const ShipmentCreatePage: React.FC = () => {
             {saving ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Guardando expediente...</span>
+                <span>{STRINGS.shipmentCreate.savingShipment}</span>
               </>
             ) : (
               <>
                 <Save className="w-4 h-4" />
-                <span>Crear Carga</span>
+                <span>{STRINGS.shipmentCreate.saveShipment}</span>
               </>
             )}
           </button>

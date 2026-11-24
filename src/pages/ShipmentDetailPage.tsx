@@ -21,6 +21,9 @@ import {
   Copy,
   Building2,
   Plane,
+  Ship,
+  Truck,
+  ArrowRight,
 } from 'lucide-react';
 import { PreviewPill } from '../components/common/PreviewPill';
 import { supabase } from '../lib/supabase';
@@ -38,6 +41,7 @@ import {
   CARGO_TYPES,
   INSPECTION_STATUSES
 } from '../types/shipment';
+import { STRINGS } from '../constants/strings';
 import {
   formatDateDisplay,
   formatDateTimeDisplay,
@@ -353,7 +357,7 @@ export const ShipmentDetailPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Error getting download URL:', err);
-      alert('No se pudo generar el enlace de descarga.');
+      alert(STRINGS.shipmentDetail.downloadLinkError);
     }
   };
 
@@ -392,7 +396,7 @@ export const ShipmentDetailPage: React.FC = () => {
   };
 
   const handleRemoveCompany = async (companyId: string) => {
-    if (!confirm('¿Desvincular esta empresa de la carga?')) return;
+    if (!confirm(STRINGS.shipmentDetail.unlinkCompanyConfirm)) return;
     try {
       await supabase
         .from('company_shipment')
@@ -409,7 +413,7 @@ export const ShipmentDetailPage: React.FC = () => {
     return (
       <div className="py-24 flex flex-col items-center justify-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
         <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--brand-orange)' }} />
-        <span>Cargando expediente de tráfico...</span>
+        <span>{STRINGS.common.loading}</span>
       </div>
     );
   }
@@ -418,13 +422,13 @@ export const ShipmentDetailPage: React.FC = () => {
     return (
       <div className="py-20 text-center space-y-3">
         <AlertTriangle className="w-10 h-10 mx-auto" style={{ color: 'var(--color-danger)' }} />
-        <h2 className="erp-page-title text-lg">Carga no encontrada</h2>
+        <h2 className="erp-page-title text-lg">{STRINGS.common.noResults}</h2>
         <button
           onClick={() => navigate('/operations')}
           className="erp-btn-ghost text-xs"
           style={{ color: 'var(--brand-orange-text)' }}
         >
-          Volver a Operaciones
+          {STRINGS.shipmentDetail.backToOperations}
         </button>
       </div>
     );
@@ -438,16 +442,16 @@ export const ShipmentDetailPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6">
       {/* Header bar */}
-      <div className="erp-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="erp-card flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           <button
             onClick={() => navigate('/operations')}
-            className="erp-btn-secondary p-2"
-            aria-label="Volver a Control de Tráfico"
+            className="erp-btn-secondary p-2 shrink-0 mt-0.5 sm:mt-0"
+            aria-label={STRINGS.shipmentDetail.backToOperations}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="erp-page-title font-mono">{shipment.do_number}</h1>
               <span className={opType === 'expo' ? 'erp-badge-blue' : 'erp-badge-emerald'}>
@@ -461,7 +465,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 label={`${assignedCompanies.length} ${assignedCompanies.length === 1 ? 'Empresa' : 'Empresas'}`}
                 icon={Building2}
                 variant="orange"
-                title="Empresas con Acceso al Portal"
+                title={STRINGS.shipmentDetail.selectPortalCompany}
                 subtitle={`DO: ${shipment.do_number}`}
                 modalTitle={`Empresas Vinculadas — ${shipment.do_number}`}
                 emptyMessage="No hay empresas vinculadas a este embarque."
@@ -479,7 +483,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 label={`${documents.length} ${documents.length === 1 ? 'Doc' : 'Docs'}`}
                 icon={FileText}
                 variant="slate"
-                title="Bóveda de Documentos"
+                title={STRINGS.shipmentDetail.tabDocuments}
                 subtitle={`DO: ${shipment.do_number}`}
                 modalTitle={`Documentos Digitales — ${shipment.do_number}`}
                 emptyMessage="No hay documentos subidos en este embarque."
@@ -499,7 +503,7 @@ export const ShipmentDetailPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-start lg:justify-end shrink-0">
           {isEditing ? (
             <>
               <button
@@ -518,12 +522,12 @@ export const ShipmentDetailPage: React.FC = () => {
                 {saving ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Guardando...</span>
+                    <span>{STRINGS.common.saving}</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-3.5 h-3.5" />
-                    <span>Guardar Cambios</span>
+                    <span>{STRINGS.common.save}</span>
                   </>
                 )}
               </button>
@@ -536,7 +540,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 className="erp-btn-secondary"
               >
                 <Plus className="w-3.5 h-3.5" style={{ color: 'var(--brand-orange)' }} />
-                <span>Novedad</span>
+                <span>{STRINGS.operations.quickUpdateTitle}</span>
               </button>
               <button
                 type="button"
@@ -544,17 +548,28 @@ export const ShipmentDetailPage: React.FC = () => {
                 className="erp-btn-secondary"
               >
                 <Mail className="w-3.5 h-3.5" style={{ color: 'var(--color-info)' }} />
-                <span>Emitir Reporte</span>
+                <span>{STRINGS.shipmentDetail.emitReportBtn}</span>
               </button>
-              {shipment.shipment_type === 'air' && (
+              {(shipment.shipment_type === 'air' || !shipment.shipment_type) && (
                 <button
                   type="button"
                   onClick={() => navigate(`/awb/new?shipmentId=${shipment.id}`)}
                   className="erp-btn-secondary"
-                  title="Generar Guía Aérea (AWB)"
+                  title={STRINGS.common.generateAwb}
                 >
                   <Plane className="w-3.5 h-3.5 text-[#ff6600]" />
-                  <span>Generar AWB</span>
+                  <span>{STRINGS.common.generateAwb}</span>
+                </button>
+              )}
+              {(shipment.shipment_type === 'maritime' || !shipment.shipment_type) && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/bl/new?shipmentId=${shipment.id}`)}
+                  className="erp-btn-secondary"
+                  title={STRINGS.common.generateBl}
+                >
+                  <Ship className="w-3.5 h-3.5 text-[#ff6600]" />
+                  <span>{STRINGS.common.generateBl}</span>
                 </button>
               )}
               <button
@@ -563,7 +578,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 className="erp-btn-primary"
               >
                 <Edit2 className="w-3.5 h-3.5" />
-                <span>Editar carga</span>
+                <span>{STRINGS.common.edit}</span>
               </button>
             </>
           )}
@@ -592,7 +607,7 @@ export const ShipmentDetailPage: React.FC = () => {
           <div className="erp-card space-y-4">
             <div className="flex items-center justify-between pb-3" style={{ borderBottom: '1px solid var(--border-default)' }}>
               <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-                <FileText className="w-4 h-4" /> Especificaciones de Carga y Ruta
+                <FileText className="w-4 h-4" /> {STRINGS.shipmentDetail.cargoAndRouteSpecs}
               </h2>
               {isEditing && (
                 <span className="erp-badge-orange text-[10px]">
@@ -605,7 +620,7 @@ export const ShipmentDetailPage: React.FC = () => {
               /* EDIT MODE FORM */
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label className="erp-label">DO / Referencia</label>
+                  <label className="erp-label">{STRINGS.common.doNumber}</label>
                   <input
                     type="text"
                     value={formData.do_number}
@@ -615,20 +630,20 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Modo de Transporte</label>
+                  <label className="erp-label">{STRINGS.shipmentCreate.transportType}</label>
                   <select
                     value={formData.shipment_type}
                     onChange={(e) => setFormData({ ...formData, shipment_type: e.target.value })}
                     className="erp-select"
                   >
-                    <option value="maritime">Marítimo</option>
-                    <option value="air">Aéreo</option>
-                    <option value="land">Terrestre</option>
+                    <option value="maritime">{STRINGS.common.transportMaritime}</option>
+                    <option value="air">{STRINGS.common.transportAir}</option>
+                    <option value="land">{STRINGS.common.transportLand}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="erp-label">Estado Operativo</label>
+                  <label className="erp-label">{STRINGS.operations.colStatus}</label>
                   <select
                     value={formData.current_status}
                     onChange={(e) => setFormData({ ...formData, current_status: e.target.value })}
@@ -643,7 +658,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Incoterm</label>
+                  <label className="erp-label">{STRINGS.common.incoterm}</label>
                   <select
                     value={formData.incoterm}
                     onChange={(e) => setFormData({ ...formData, incoterm: e.target.value })}
@@ -656,7 +671,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Exportador</label>
+                  <label className="erp-label">{STRINGS.common.shipperLabel}</label>
                   <input
                     type="text"
                     value={formData.exporter}
@@ -666,7 +681,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Consignatario</label>
+                  <label className="erp-label">{STRINGS.shipmentCreate.consignee}</label>
                   <input
                     type="text"
                     value={formData.consignee}
@@ -676,7 +691,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Origen</label>
+                  <label className="erp-label">{STRINGS.shipmentCreate.origin}</label>
                   <input
                     type="text"
                     value={formData.origin}
@@ -686,7 +701,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Destino</label>
+                  <label className="erp-label">{STRINGS.shipmentCreate.destination}</label>
                   <input
                     type="text"
                     value={formData.destination}
@@ -696,7 +711,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Transportador</label>
+                  <label className="erp-label">{STRINGS.shipmentCreate.carrier}</label>
                   <input
                     type="text"
                     value={formData.carrier}
@@ -706,7 +721,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Motonave / Vuelo / Placa</label>
+                  <label className="erp-label">{STRINGS.shipmentDetail.vesselFlightPlateLabel}</label>
                   <input
                     type="text"
                     value={formData.flight_vessel}
@@ -716,7 +731,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Documento de Transporte / Booking</label>
+                  <label className="erp-label">{STRINGS.shipmentCreate.masterDoc}</label>
                   <input
                     type="text"
                     value={formData.air_waybill}
@@ -726,7 +741,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Contenedor(es)</label>
+                  <label className="erp-label">{STRINGS.common.container}</label>
                   <input
                     type="text"
                     value={formData.container_number}
@@ -736,7 +751,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">ETD</label>
+                  <label className="erp-label">{STRINGS.common.etd}</label>
                   <input
                     type="date"
                     value={formData.etd}
@@ -746,7 +761,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">ETA</label>
+                  <label className="erp-label">{STRINGS.common.eta}</label>
                   <input
                     type="date"
                     value={formData.eta}
@@ -756,7 +771,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">ATD</label>
+                  <label className="erp-label">{STRINGS.common.atd}</label>
                   <input
                     type="datetime-local"
                     value={formData.atd}
@@ -766,7 +781,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">ATA</label>
+                  <label className="erp-label">{STRINGS.common.ata}</label>
                   <input
                     type="datetime-local"
                     value={formData.ata}
@@ -776,7 +791,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Cutoff Documental</label>
+                  <label className="erp-label">{STRINGS.common.cutoffLabel}</label>
                   <input
                     type="datetime-local"
                     value={formData.documentary_cutoff}
@@ -786,7 +801,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Días Libres</label>
+                  <label className="erp-label">{STRINGS.operations.tabFreeDaysAlert}</label>
                   <input
                     type="number"
                     value={formData.free_days}
@@ -796,7 +811,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Tipo de Carga</label>
+                  <label className="erp-label">{STRINGS.common.cargoTypeLabel}</label>
                   <select
                     value={formData.cargo_type}
                     onChange={(e) => setFormData({ ...formData, cargo_type: e.target.value })}
@@ -809,7 +824,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Inspección Aduanera</label>
+                  <label className="erp-label">{STRINGS.shipmentDetail.customsInspectionLabel}</label>
                   <select
                     value={formData.inspection_status}
                     onChange={(e) => setFormData({ ...formData, inspection_status: e.target.value })}
@@ -822,66 +837,239 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              /* READ VIEW GRID */
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 text-xs">
+              <>
+                {/* VISTA MÓVIL (CARDS DE INFORMACIÓN GENERAL) */}
+                <div className="md:hidden space-y-3">
+                  {/* CARD 1: PARTES Y REFERENCIAS */}
+                  <div className="p-3.5 rounded-xl space-y-2.5 bg-surface-raised border border-border-default">
+                    <div className="flex items-center justify-between text-xs pb-2 border-b border-subtle">
+                      <span className="font-bold text-[10px] uppercase tracking-wider text-muted">
+                        Partes de la Carga
+                      </span>
+                      <span className="erp-badge-slate text-[10px]">
+                        {shipment.incoterm || 'INCOTERM'} • {shipment.cargo_type || 'General'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentDetail.consigneeClientLabel}</span>
+                      <div className="font-bold text-sm text-primary">
+                        {shipment.consignee || '--'}
+                      </div>
+                    </div>
+                    {shipment.exporter && (
+                      <div>
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.shipperLabel}</span>
+                        <div className="font-medium text-xs text-secondary">
+                          {shipment.exporter}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* CARD 2: TRANSPORTE Y DOCUMENTOS (AWB / B/L / BOOKING) */}
+                  <div className="p-3.5 rounded-xl space-y-2.5 bg-surface-raised border border-border-default">
+                    <div className="flex items-center justify-between text-xs pb-2 border-b border-subtle">
+                      <span className="font-bold text-[10px] uppercase tracking-wider text-muted flex items-center gap-1.5">
+                        {shipment.shipment_type === 'air' ? (
+                          <><Plane className="w-3.5 h-3.5 text-sky-400" /> {STRINGS.common.transportAir}</>
+                        ) : shipment.shipment_type === 'maritime' ? (
+                          <><Ship className="w-3.5 h-3.5 text-blue-400" /> {STRINGS.common.transportMaritime}</>
+                        ) : (
+                          <><Truck className="w-3.5 h-3.5 text-amber-400" /> {STRINGS.common.transportLand}</>
+                        )}
+                      </span>
+                      <span className="font-semibold text-[11px] text-primary">
+                        {shipment.carrier || '--'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="min-w-0">
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.operations.flightEquipmentLabel}</span>
+                        <div className="font-medium text-[11px] truncate text-primary">
+                          {shipment.flight_vessel || '--'}
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.transportDoc}</span>
+                        <div className="font-mono font-bold text-[11px] truncate" style={{ color: 'var(--brand-orange-text)' }}>
+                          {shipment.air_waybill || '--'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {shipment.container_number && (
+                      <div className="pt-2 border-t border-subtle">
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.operations.containerLabel}</span>
+                        <div className="font-mono text-xs font-bold text-primary">
+                          {shipment.container_number}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-subtle flex items-center gap-2 flex-wrap">
+                      {shipment.shipment_type === 'air' ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/awb/new?shipmentId=${shipment.id}`)}
+                          className="erp-btn-secondary text-[11px] py-1 px-2.5 flex items-center gap-1.5"
+                          title={STRINGS.common.generateAwb}
+                        >
+                          <Plane className="w-3.5 h-3.5 text-[#ff6600]" />
+                          <span>{STRINGS.common.generateAwb}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/bl/new?shipmentId=${shipment.id}`)}
+                          className="erp-btn-secondary text-[11px] py-1 px-2.5 flex items-center gap-1.5"
+                          title={STRINGS.common.generateBl}
+                        >
+                          <Ship className="w-3.5 h-3.5 text-[#ff6600]" />
+                          <span>{STRINGS.common.generateBl}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* CARD 3: RUTA, TIEMPOS Y ALERTAS */}
+                  <div className="p-3.5 rounded-xl space-y-2.5 bg-surface-raised border border-border-default">
+                    <div className="flex items-center justify-between text-xs pb-2 border-b border-subtle">
+                      <span className="font-bold text-[10px] uppercase tracking-wider text-muted">
+                        Ruta & Cronograma
+                      </span>
+                      <div className="font-medium font-mono text-[11px] text-primary flex items-center gap-1">
+                        <span>{shipment.origin}</span>
+                        <ArrowRight className="w-3 h-3 text-muted" />
+                        <span>{shipment.destination}</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.etd}</span>
+                        <div className="font-mono text-[11px] font-medium text-primary">
+                          {formatDateDisplay(shipment.etd)}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.eta}</span>
+                        <div className="font-mono text-[11px] font-semibold" style={overdue ? { color: 'var(--color-danger)' } : { color: 'var(--text-primary)' }}>
+                          {formatDateDisplay(shipment.eta)}
+                          {overdue && <span className="ml-1 text-[9px] font-bold text-rose-500">{STRINGS.shipmentDetail.freeDaysBadgeOverdue}</span>}
+                        </div>
+                      </div>
+                    </div>
+
+                    {(shipment.atd || shipment.ata) && (
+                      <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-subtle">
+                        <div>
+                          <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.atd}</span>
+                          <div className="font-mono text-[11px] text-primary">
+                            {formatDateTimeDisplay(shipment.atd)}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.ata}</span>
+                          <div className="font-mono text-[11px] text-primary">
+                            {formatDateTimeDisplay(shipment.ata)}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Días libres e inspección */}
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-subtle">
+                      <div>
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentDetail.freeDaysBadgeDays}</span>
+                        <div>
+                          {freeDaysInfo ? (
+                            <span className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                              freeDaysInfo.isOverdue
+                                ? 'text-rose-500'
+                                : freeDaysInfo.isExpiringSoon
+                                ? 'text-amber-500'
+                                : 'text-emerald-500'
+                            }`}>
+                              {freeDaysInfo.remainingDays}d libres ({shipment.free_days} pactados)
+                            </span>
+                          ) : shipment.free_days ? (
+                            <span className="text-[11px] font-medium text-primary">{shipment.free_days} Días</span>
+                          ) : (
+                            <span className="text-[11px] text-muted">--</span>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentDetail.customsInspectionLabel}</span>
+                        <span className="text-[11px] font-medium capitalize text-primary">
+                          {shipment.inspection_status || 'Sin inspección'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* VISTA ESCRITORIO (GRID COMPACTO >= md) */}
+                <div className="hidden md:grid grid-cols-2 md:grid-cols-3 gap-5 text-xs">
                 <div>
-                  <span className="erp-label mb-0.5">Exportador</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.shipperLabel}</span>
                   <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
                     {shipment.exporter || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Consignatario</span>
+                  <span className="erp-label mb-0.5">{STRINGS.shipmentCreate.consignee}</span>
                   <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
                     {shipment.consignee || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Ruta de Transporte</span>
+                  <span className="erp-label mb-0.5">{STRINGS.instructionCreate.route}</span>
                   <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                     {shipment.origin} → {shipment.destination}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Transportador</span>
+                  <span className="erp-label mb-0.5">{STRINGS.shipmentCreate.carrier}</span>
                   <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                     {shipment.carrier || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Motonave / Vuelo / Placa</span>
+                  <span className="erp-label mb-0.5">{STRINGS.shipmentDetail.vesselFlightPlateLabel}</span>
                   <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                     {shipment.flight_vessel || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Documento de Transporte / Booking</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.transportDoc}</span>
                   <span className="font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                     {shipment.air_waybill || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Contenedor(es)</span>
+                  <span className="erp-label mb-0.5">{STRINGS.operations.containerLabel}</span>
                   <span className="font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                     {shipment.container_number || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Incoterm & Carga</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.incoterm}</span>
                   <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                     {shipment.incoterm || '--'} • {shipment.cargo_type || '--'}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Días Libres</span>
+                  <span className="erp-label mb-0.5">{STRINGS.operations.tabFreeDaysAlert}</span>
                   <span className="font-medium">
                     {freeDaysInfo ? (
                       <span style={{ color: freeDaysInfo.isOverdue ? 'var(--color-danger)' : freeDaysInfo.isExpiringSoon ? 'var(--color-warning)' : 'var(--color-success)', fontWeight: freeDaysInfo.isOverdue ? 'bold' : 'normal' }}>
@@ -896,14 +1084,14 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div className="pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                  <span className="erp-label mb-0.5">ETD</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.etd}</span>
                   <span className="font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                     {formatDateDisplay(shipment.etd)}
                   </span>
                 </div>
 
                 <div className="pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                  <span className="erp-label mb-0.5">ETA</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.eta}</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium font-mono" style={{ color: overdue ? 'var(--color-danger)' : 'var(--text-primary)', fontWeight: overdue ? 'bold' : 'normal' }}>
                       {formatDateDisplay(shipment.eta)}
@@ -917,33 +1105,34 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div className="pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                  <span className="erp-label mb-0.5">ATD</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.atd}</span>
                   <span className="font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                     {formatDateTimeDisplay(shipment.atd)}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">ATA</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.ata}</span>
                   <span className="font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                     {formatDateTimeDisplay(shipment.ata)}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Cutoff Documental</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.cutoffLabel}</span>
                   <span className="font-medium font-mono" style={{ color: 'var(--text-primary)' }}>
                     {formatDateTimeDisplay(shipment.documentary_cutoff)}
                   </span>
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">Inspección Aduanera</span>
+                  <span className="erp-label mb-0.5">{STRINGS.shipmentDetail.customsInspectionLabel}</span>
                   <span className="font-medium capitalize" style={{ color: 'var(--text-primary)' }}>
                     {shipment.inspection_status || 'Sin inspección'}
                   </span>
                 </div>
               </div>
+              </>
             )}
           </div>
 
@@ -980,7 +1169,7 @@ export const ShipmentDetailPage: React.FC = () => {
                     </div>
                     <button
                       onClick={() => handleRemoveCompany(comp.id)}
-                      title="Desvincular empresa"
+                      title={STRINGS.shipmentDetail.unlinkCompanyTitle}
                       className="erp-icon-btn hover:text-rose-500"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1043,17 +1232,17 @@ export const ShipmentDetailPage: React.FC = () => {
                     <div className="erp-action-group">
                       <button
                         onClick={() => handleDownloadDoc(doc)}
-                        title="Ver / Descargar documento"
+                        title={STRINGS.shipmentDetail.viewDownloadDocTitle}
                         className="erp-action-btn erp-action-btn-view"
-                        aria-label="Descargar"
+                        aria-label={STRINGS.shipmentDetail.downloadBtnAria}
                       >
                         <Download className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDeleteDoc(doc)}
-                        title="Eliminar documento adjunto"
+                        title={STRINGS.shipmentDetail.deleteDocTitle}
                         className="erp-action-btn erp-action-btn-delete"
-                        aria-label="Eliminar"
+                        aria-label={STRINGS.common.delete}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1135,7 +1324,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 <button
                   onClick={() => setShowAddUpdate(false)}
                   className="erp-icon-btn"
-                  aria-label="Cerrar modal"
+                  aria-label={STRINGS.common.close}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1169,7 +1358,7 @@ export const ShipmentDetailPage: React.FC = () => {
                       type="text"
                       value={newUpdateLocation}
                       onChange={(e) => setNewUpdateLocation(e.target.value)}
-                      placeholder="Ej: Patio de Contenedores Cartagena"
+                      placeholder={STRINGS.operations.locationPlaceholder}
                       className="erp-input"
                     />
                   </div>
@@ -1183,7 +1372,7 @@ export const ShipmentDetailPage: React.FC = () => {
                       rows={4}
                       value={newUpdateDesc}
                       onChange={(e) => setNewUpdateDesc(e.target.value)}
-                      placeholder="Detalla el hito alcanzado, novedades de la naviera, inspección o retraso..."
+                      placeholder={STRINGS.operations.observationPlaceholder}
                       className="erp-textarea"
                     />
                   </div>
@@ -1226,7 +1415,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 <button
                   onClick={() => setShowAssignModal(false)}
                   className="erp-icon-btn"
-                  aria-label="Cerrar modal"
+                  aria-label={STRINGS.common.close}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1235,14 +1424,14 @@ export const ShipmentDetailPage: React.FC = () => {
               <div className="erp-modal-body space-y-4">
                 <div>
                   <label className="erp-label">
-                    Selecciona la Empresa
+                    {STRINGS.shipmentDetail.selectPortalCompany}
                   </label>
                   <select
                     value={selectedCompanyToAssign}
                     onChange={(e) => setSelectedCompanyToAssign(e.target.value)}
                     className="erp-select"
                   >
-                    <option value="">Selecciona una empresa...</option>
+                    <option value="">{STRINGS.shipmentDetail.selectCompanyOption}</option>
                     {allCompanies.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} {c.nit ? `(${c.nit})` : ''}
@@ -1258,7 +1447,7 @@ export const ShipmentDetailPage: React.FC = () => {
                   onClick={() => setShowAssignModal(false)}
                   className="erp-btn-secondary"
                 >
-                  Cancelar
+                  {STRINGS.common.cancel}
                 </button>
                 <button
                   type="button"
@@ -1266,7 +1455,7 @@ export const ShipmentDetailPage: React.FC = () => {
                   disabled={!selectedCompanyToAssign}
                   className="erp-btn-primary"
                 >
-                  Vincular
+                  {STRINGS.clients.newClient}
                 </button>
               </div>
             </div>
@@ -1293,7 +1482,7 @@ export const ShipmentDetailPage: React.FC = () => {
                     <Mail className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="erp-page-title text-base">Reporte Operativo Institucional</h3>
+                    <h3 className="erp-page-title text-base">{STRINGS.shipmentDetail.institutionalReportTitle}</h3>
                     <p className="erp-page-subtitle">
                       Plantilla oficial Ingelox ERP • DO #{shipment.do_number}
                     </p>
@@ -1302,7 +1491,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 <button
                   onClick={() => setShowReportModal(false)}
                   className="erp-icon-btn"
-                  aria-label="Cerrar vista previa"
+                  aria-label={STRINGS.shipmentDetail.closePreviewAria}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1312,45 +1501,45 @@ export const ShipmentDetailPage: React.FC = () => {
               <div className="erp-modal-body" style={{ backgroundColor: 'var(--surface-bg)' }}>
                 <div className="rounded-xl overflow-hidden shadow-inner" style={{ border: '1px solid var(--border-default)' }}>
                   <iframe
-                    title="Vista Previa de Correo"
+                    title={STRINGS.shipmentDetail.emailPreviewTitle}
                     srcDoc={generateOperationalUpdateEmail(
                       shipment,
                       updates[0] || { status: shipment.current_status || 'activo', description: 'Operación en tránsito y seguimiento' },
                       { recipientName: shipment.consignee || 'Cliente' }
                     )}
-                    className="w-full h-[380px] bg-white border-0"
+                    className="w-full h-[45vh] sm:h-[380px] bg-white border-0"
                   />
                 </div>
               </div>
 
               {/* Actions Footer */}
-              <div className="erp-modal-footer flex-col sm:flex-row justify-between">
+              <div className="erp-modal-footer flex-col sm:flex-row justify-between gap-3">
                 <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   {copiedStatus === 'html' ? (
                     <span className="font-semibold flex items-center gap-1" style={{ color: 'var(--color-success)' }}>
                       <CheckCircle2 className="w-3.5 h-3.5" /> ¡Código HTML copiado al portapapeles!
                     </span>
                   ) : (
-                    <span>Diseño exclusivo para operaciones corporativas.</span>
+                    <span>{STRINGS.shipmentDetail.exclusiveDesignNotice}</span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-auto">
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                   <button
                     type="button"
                     onClick={handleCopyHtmlReport}
-                    className="erp-btn-secondary"
+                    className="erp-btn-secondary flex-1 sm:flex-initial"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar HTML</span>
+                    <span>{STRINGS.shipmentDetail.copyHtmlBtn}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleOpenMailClient}
-                    className="erp-btn-primary"
+                    className="erp-btn-primary flex-1 sm:flex-initial"
                   >
                     <Mail className="w-3.5 h-3.5" />
-                    <span>Abrir en Correo</span>
+                    <span>{STRINGS.shipmentDetail.openInEmailBtn}</span>
                   </button>
                 </div>
               </div>

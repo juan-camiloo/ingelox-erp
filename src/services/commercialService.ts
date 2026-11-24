@@ -312,15 +312,17 @@ export const QuotationService = {
       } catch {}
     }
 
-    // Semilla inicial con la cotización representativa CS-2609-7
+    // Semilla inicial con la cotización representativa N26123
     const sampleQuotation: Quotation = {
       id: 'quote-sample-cs2609-7',
-      consecutivo: 'CS-2609-7',
+      consecutivo: 'N26123',
       fecha: '2026-09-16',
       validez: '2026-10-16',
       forma_pago: 'A 30 DIAS',
       vendedor: 'LUENGAS ACOSTA DANIEL ARTURO',
       atencion: 'EDWIN PULIDO',
+      tipo_embarque: 'NACIONAL',
+      via: 'TERRESTRE',
       cliente_nombre: 'ALBAUGH COLOMBIA S.A.S.',
       cliente_nit: '830090754',
       cliente_direccion: 'CARRERA 22 NO. 98-82 OF 703',
@@ -340,14 +342,14 @@ export const QuotationService = {
       },
       estado: 'enviada',
       items: [
-        { id: '1', orden: 1, cantidad: 1, concepto: 'IN - TRANSPORTE TERRESTRE URBANO', valor_unitario: 75, porcentaje_descuento: 0, subtotal: 75, iva: 0, total: 75, moneda: 'USD' },
-        { id: '2', orden: 2, cantidad: 1, concepto: 'IN - FLETE AÉREO INTERNACIONAL', valor_unitario: 380, porcentaje_descuento: 0, subtotal: 380, iva: 0, total: 380, moneda: 'USD' },
-        { id: '3', orden: 3, cantidad: 1, concepto: 'IN - MANEJO AEROLINEA DUE CARRIER', valor_unitario: 60, porcentaje_descuento: 0, subtotal: 60, iva: 0, total: 60, moneda: 'USD' },
-        { id: '4', orden: 4, cantidad: 1, concepto: 'IN - ELABORACION FORMULARIO DE MERCANCIAS PELIGROSAS', valor_unitario: 75, porcentaje_descuento: 0, subtotal: 75, iva: 14, total: 89, moneda: 'USD' },
-        { id: '5', orden: 5, cantidad: 1, concepto: 'IN - ELABORACION DE GUIA AEREA', valor_unitario: 50, porcentaje_descuento: 0, subtotal: 50, iva: 10, total: 60, moneda: 'USD' },
-        { id: '6', orden: 6, cantidad: 1, concepto: 'IN - INSPECCIÓN DE SEGURIDAD', valor_unitario: 120, porcentaje_descuento: 0, subtotal: 120, iva: 23, total: 143, moneda: 'USD' },
-        { id: '7', orden: 7, cantidad: 1, concepto: 'IN - RECARGO AEROLINEA POR CARGA PELIGROSA', valor_unitario: 150, porcentaje_descuento: 0, subtotal: 150, iva: 0, total: 150, moneda: 'USD' },
-        { id: '8', orden: 8, cantidad: 1, concepto: 'IN - MANEJO INGELOX', valor_unitario: 75, porcentaje_descuento: 0, subtotal: 75, iva: 14, total: 89, moneda: 'USD' },
+        { id: '1', orden: 1, cantidad: 1, concepto: 'IN - TRANSPORTE TERRESTRE URBANO', valor_unitario: 75, subtotal: 75, iva: 0, total: 75, moneda: 'USD' },
+        { id: '2', orden: 2, cantidad: 1, concepto: 'IN - FLETE AÉREO INTERNACIONAL', valor_unitario: 380, subtotal: 380, iva: 0, total: 380, moneda: 'USD' },
+        { id: '3', orden: 3, cantidad: 1, concepto: 'IN - MANEJO AEROLINEA DUE CARRIER', valor_unitario: 60, subtotal: 60, iva: 0, total: 60, moneda: 'USD' },
+        { id: '4', orden: 4, cantidad: 1, concepto: 'IN - ELABORACION FORMULARIO DE MERCANCIAS PELIGROSAS', valor_unitario: 75, subtotal: 75, iva: 14, total: 89, moneda: 'USD' },
+        { id: '5', orden: 5, cantidad: 1, concepto: 'IN - ELABORACION DE GUIA AEREA', valor_unitario: 50, subtotal: 50, iva: 10, total: 60, moneda: 'USD' },
+        { id: '6', orden: 6, cantidad: 1, concepto: 'IN - INSPECCIÓN DE SEGURIDAD', valor_unitario: 120, subtotal: 120, iva: 23, total: 143, moneda: 'USD' },
+        { id: '7', orden: 7, cantidad: 1, concepto: 'IN - RECARGO AEROLINEA POR CARGA PELIGROSA', valor_unitario: 150, subtotal: 150, iva: 0, total: 150, moneda: 'USD' },
+        { id: '8', orden: 8, cantidad: 1, concepto: 'IN - MANEJO INGELOX', valor_unitario: 75, subtotal: 75, iva: 14, total: 89, moneda: 'USD' },
       ],
     };
 
@@ -355,22 +357,52 @@ export const QuotationService = {
     return [sampleQuotation];
   },
 
-  async generateNextConsecutive(): Promise<string> {
+  async generateNextConsecutive(tipo: string = 'NACIONAL', fechaStr?: string): Promise<string> {
     const list = await this.getQuotations();
-    const now = new Date();
-    const yearShort = String(now.getFullYear()).slice(-2);
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const prefix = `CS-${yearShort}${month}-`;
 
+    // 1. Determinar letra según tipo y vía de embarque:
+    // X - expo, M - impo, N - nacional
+    let letter = 'N';
+    const normalizedTipo = (tipo || '').toUpperCase();
+    if (normalizedTipo.includes('EXP') || normalizedTipo === 'X') {
+      letter = 'X';
+    } else if (normalizedTipo.includes('IMP') || normalizedTipo === 'M') {
+      letter = 'M';
+    } else {
+      letter = 'N';
+    }
+
+    // 2. Determinar los 2 dígitos del año según la fecha de la cotización
+    let yearShort = String(new Date().getFullYear()).slice(-2);
+    if (fechaStr && fechaStr.includes('-')) {
+      const parts = fechaStr.split('-');
+      const y = parseInt(parts[0], 10);
+      if (!isNaN(y) && y > 2000) {
+        yearShort = String(y).slice(-2);
+      }
+    }
+
+    const fullPrefix = `${letter}${yearShort}`; // Ej: N26, X26, M26
+
+    // 3. Buscar consecutivos existentes de la misma serie
     const currentNumbers = list
-      .filter((q) => q.consecutivo.startsWith(prefix))
       .map((q) => {
-        const numPart = q.consecutivo.replace(prefix, '');
-        return parseInt(numPart, 10) || 0;
-      });
+        if (!q.consecutivo) return 0;
+        const upper = q.consecutivo.trim().toUpperCase();
+        if (upper.startsWith(fullPrefix)) {
+          const rest = upper.slice(fullPrefix.length);
+          const parsed = parseInt(rest, 10);
+          return isNaN(parsed) ? 0 : parsed;
+        }
+        return 0;
+      })
+      .filter((n) => n > 0);
 
     const max = currentNumbers.length > 0 ? Math.max(...currentNumbers) : 0;
-    return `${prefix}${max + 1}`;
+    const nextSeq = max + 1;
+    // Formatear al menos con 3 dígitos (ej: 001, 002 ... 123)
+    const formattedNum = String(nextSeq).padStart(3, '0');
+    return `${fullPrefix}${formattedNum}`;
   },
 
   async saveQuotation(quote: Quotation): Promise<Quotation> {
@@ -379,6 +411,8 @@ export const QuotationService = {
     const fullQuote: Quotation = {
       ...quote,
       id: quotationId,
+      tipo_embarque: quote.tipo_embarque || 'NACIONAL',
+      via: quote.via || 'TERRESTRE',
       trm_usd: quote.trm_usd ?? null,
       trm_eur: quote.trm_eur ?? null,
       monedas_mostrar: quote.monedas_mostrar && quote.monedas_mostrar.length > 0 ? quote.monedas_mostrar : [quote.moneda || 'USD'],
@@ -401,6 +435,8 @@ export const QuotationService = {
         cliente_direccion: fullQuote.cliente_direccion,
         cliente_telefono: fullQuote.cliente_telefono,
         observaciones: fullQuote.observaciones,
+        tipo_embarque: fullQuote.tipo_embarque,
+        via: fullQuote.via,
         subtotal: fullQuote.subtotal,
         total_iva: fullQuote.total_iva,
         total: fullQuote.total,
@@ -423,7 +459,6 @@ export const QuotationService = {
           cantidad: it.cantidad,
           concepto: it.concepto,
           valor_unitario: it.valor_unitario,
-          porcentaje_descuento: it.porcentaje_descuento || 0,
           subtotal: it.subtotal,
           iva: it.iva,
           total: it.total,

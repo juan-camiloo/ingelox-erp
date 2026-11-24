@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useId, useCallback
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { ChevronRight, X, Search, ExternalLink } from 'lucide-react';
+import { STRINGS } from '../../constants/strings';
 
 export interface PreviewPillItem {
   id: string;
@@ -46,7 +47,7 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
   title,
   subtitle,
   items = [],
-  emptyMessage = 'No hay elementos registrados',
+  emptyMessage = STRINGS.previewPill.empty,
   maxPreviewCount = 4,
   modalTitle,
 }) => {
@@ -462,7 +463,7 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
                     border: '1px solid var(--border-default)',
                   }}
                 >
-                  <span>Ver todos ({items.length})</span>
+                  <span>{STRINGS.common.viewAll} ({items.length})</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -509,13 +510,13 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`${badgeClass} text-xs font-bold px-2 py-0.5`}>
-                    {items.length} {items.length === 1 ? 'total' : 'totales'}
+                    {items.length} {items.length === 1 ? STRINGS.common.total : STRINGS.common.totals}
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
                     className="erp-icon-btn"
-                    aria-label="Cerrar modal"
+                    aria-label={STRINGS.common.closeModalAria}
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -541,7 +542,7 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      placeholder="Filtrar por texto, estado o referencia..."
+                      placeholder={STRINGS.previewPill.filterPlaceholder}
                       className="erp-search-input pl-9"
                     />
                   </div>
@@ -556,7 +557,7 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
                     style={{ color: 'var(--text-muted)' }}
                   >
                     {searchTerm
-                      ? 'No se encontraron resultados para la búsqueda.'
+                      ? STRINGS.previewPill.noResults
                       : emptyMessage}
                   </div>
                 ) : (
@@ -634,8 +635,8 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
                             <button
                               type="button"
                               className="erp-action-btn erp-action-btn-view"
-                              title="Ver detalles"
-                              aria-label="Ver detalles"
+                              title={STRINGS.common.viewDetails}
+                              aria-label={STRINGS.common.viewDetails}
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </button>
@@ -653,15 +654,15 @@ export const PreviewPill: React.FC<PreviewPillProps> = ({
                   className="text-xs mr-auto hidden sm:inline"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  Mostrando {filteredItems.length} de {items.length}{' '}
-                  {items.length === 1 ? 'registro' : 'registros'}
+                  {STRINGS.common.showing} {filteredItems.length} {STRINGS.common.of} {items.length}{' '}
+                  {items.length === 1 ? STRINGS.common.record : STRINGS.common.records}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
                   className="erp-btn-secondary"
                 >
-                  Cerrar
+                  {STRINGS.common.close}
                 </button>
               </div>
             </div>

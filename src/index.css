@@ -212,12 +212,12 @@
     @apply block text-[10px] font-bold uppercase tracking-widest mb-1.5;
   }
 
-  /* ── INPUTS — contraste máximo, accesibilidad ── */
+  /* ── INPUTS — contraste máximo, accesibilidad y prevención de zoom en iOS ── */
   .erp-input {
     background-color: var(--surface-input);
     border: 1.5px solid var(--border-default);
     color: var(--text-primary);
-    @apply w-full px-3.5 py-2 rounded-xl text-xs transition-all focus:outline-none;
+    @apply w-full px-3.5 py-2.5 sm:py-2 rounded-xl text-base sm:text-xs transition-all focus:outline-none;
   }
   .erp-input::placeholder { color: var(--text-disabled); }
   .erp-input:focus {
@@ -230,7 +230,7 @@
     background-color: var(--surface-input);
     border: 1.5px solid var(--border-default);
     color: var(--text-primary);
-    @apply w-full px-3.5 py-2 rounded-xl text-xs transition-all focus:outline-none;
+    @apply w-full px-3.5 py-2.5 sm:py-2 rounded-xl text-base sm:text-xs transition-all focus:outline-none;
   }
   .erp-select:focus {
     border-color: var(--brand-orange);
@@ -241,7 +241,7 @@
     background-color: var(--surface-input);
     border: 1.5px solid var(--border-default);
     color: var(--text-primary);
-    @apply w-full px-3.5 py-2 rounded-xl text-xs transition-all resize-y focus:outline-none;
+    @apply w-full px-3.5 py-2.5 sm:py-2 rounded-xl text-base sm:text-xs transition-all resize-y focus:outline-none;
   }
   .erp-textarea::placeholder { color: var(--text-disabled); }
   .erp-textarea:focus {
@@ -444,13 +444,13 @@
     background-color: var(--surface-base);
     border: 1px solid var(--border-default);
     box-shadow: var(--shadow-sm);
-    @apply p-3 rounded-xl flex flex-col md:flex-row items-center justify-between gap-3;
+    @apply p-3 rounded-xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3;
   }
   .erp-search-input {
     background-color: var(--surface-raised);
     border: 1.5px solid var(--border-default);
     color: var(--text-primary);
-    @apply w-full rounded-lg pl-9 pr-3 py-1.5 text-xs transition-all focus:outline-none;
+    @apply w-full rounded-xl pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-xs transition-all focus:outline-none;
   }
   .erp-search-input::placeholder { color: var(--text-disabled); }
   .erp-search-input:focus {
@@ -462,29 +462,30 @@
     background-color: var(--surface-raised);
     border: 1.5px solid var(--border-default);
     color: var(--text-secondary);
-    @apply rounded-lg px-2.5 py-1.5 text-xs transition-all focus:outline-none;
+    @apply rounded-xl px-3 py-2 sm:py-1.5 text-base sm:text-xs transition-all focus:outline-none max-w-full truncate;
   }
   .erp-filter-select:focus {
     border-color: var(--brand-orange);
     color: var(--text-primary);
   }
 
-  /* ── MODAL SYSTEM (Senior UX/UI — Viewport Contained, Pinned Header/Footer) ── */
+  /* ── MODAL SYSTEM (Senior UX/UI — Viewport Contained, Pinned Header/Footer & Mobile Bottom-Sheet) ── */
   .erp-modal-overlay {
     position: fixed;
     inset: 0;
     z-index: 1000;
     display: flex;  
     justify-content: center;
-    align-items: flex-start;
+    align-items: flex-end;
     overflow-y: auto;
-    padding: 0.75rem;
+    padding: 0;
     background-color: rgba(5, 10, 20, 0.78);
     backdrop-filter: blur(8px);
     -webkit-overflow-scrolling: touch;
-    }
-    @screen sm {
+  }
+  @screen sm {
     .erp-modal-overlay {
+      align-items: flex-start;
       padding: 1.5rem;
     }
   }
@@ -493,20 +494,21 @@
     background-color: var(--surface-overlay);
     border: 1px solid var(--border-default);
     box-shadow: var(--shadow-overlay);
-    border-radius: 1rem;
+    border-radius: 1.25rem 1.25rem 0 0;
     position: relative;
     width: 100%;
     margin-top: auto;
-    margin-bottom: auto;
+    margin-bottom: 0;
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 1.5rem);
-    max-height: calc(100dvh - 1.5rem);
+    max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
     overflow: hidden;
   }
   @screen sm {
     .erp-modal {
       border-radius: 1.25rem;
+      margin-bottom: auto;
       max-height: calc(100vh - 3rem);
       max-height: calc(100dvh - 3rem);
     }
@@ -562,23 +564,25 @@
     justify-content: flex-end;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
     border-top: 1px solid var(--border-default);
     background-color: var(--surface-overlay);
   }
   @screen sm {
     .erp-modal-footer {
       padding: 1rem 1.5rem;
+      padding-bottom: 1rem;
     }
   }
 
   /* ── TIPOGRAFÍA DE PÁGINA ── */
   .erp-page-title {
     color: var(--text-primary);
-    @apply text-xl font-bold tracking-tight;
+    @apply text-lg sm:text-xl font-bold tracking-tight;
   }
   .erp-page-subtitle {
     color: var(--text-muted);
-    @apply text-xs mt-1 leading-relaxed max-w-2xl;
+    @apply text-xs mt-0.5 sm:mt-1 leading-relaxed max-w-2xl;
   }
 
   /* ── DIVIDER ── */
@@ -597,14 +601,19 @@
     white-space: nowrap;
     vertical-align: middle;
   }
+  @media (pointer: coarse), (max-width: 640px) {
+    .erp-action-group {
+      gap: 0.5rem;
+    }
+  }
 
   .erp-action-btn,
   .erp-icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.875rem; /* 30px exactos */
-    height: 1.875rem; /* 30px exactos */
+    width: 2.125rem; /* 34px en touch/mobile */
+    height: 2.125rem;
     border-radius: 0.5rem; /* 8px rounded-lg */
     background-color: var(--surface-raised);
     border: 1px solid var(--border-default);
@@ -613,6 +622,39 @@
     cursor: pointer;
     flex-shrink: 0;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+  @screen sm {
+    .erp-action-btn,
+    .erp-icon-btn {
+      width: 1.875rem; /* 30px exactos en desktop */
+      height: 1.875rem;
+    }
+  }
+  .erp-action-btn:hover,
+  .erp-icon-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+    background-color: var(--surface-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  }
+  .erp-action-btn:active,
+  .erp-icon-btn:active {
+    transform: translateY(0) scale(0.96);
+  }
+  .erp-action-btn:disabled,
+  .erp-icon-btn:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+    cursor: not-allowed;
+  }
+
+  /* Safe area helpers */
+  .pb-safe {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
+  }
+  .pt-safe {
+    padding-top: max(1rem, env(safe-area-inset-top, 1rem));
   }
   .erp-action-btn:hover,
   .erp-icon-btn:hover {

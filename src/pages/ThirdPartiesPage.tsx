@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Users,
   Plus,
@@ -12,6 +13,7 @@ import {
   Briefcase,
   Save,
   Edit2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import type { ThirdParty, TipoPersona, TipoId } from '../types/commercial';
 import { ThirdPartyService } from '../services/commercialService';
@@ -19,8 +21,10 @@ import { calculateNitDv, formatNit } from '../lib/nitUtils';
 import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { PreviewPill } from '../components/common/PreviewPill';
+import { STRINGS } from '../constants/strings';
 
 export const ThirdPartiesPage: React.FC = () => {
+  const navigate = useNavigate();
   const [parties, setParties] = useState<ThirdParty[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -291,15 +295,15 @@ export const ThirdPartiesPage: React.FC = () => {
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="erp-page-title">Directorio de Terceros</h1>
+          <h1 className="erp-page-title">{STRINGS.navigation.thirdParties}</h1>
           <p className="erp-page-subtitle">
-            Registro unificado de clientes, proveedores y colaboradores.
+            {STRINGS.thirdParties.subtitle}
           </p>
         </div>
 
         <button onClick={handleOpenCreateModal} className="erp-btn-primary self-start sm:self-auto">
           <Plus className="w-4 h-4" />
-          <span>Crear Tercero</span>
+          <span>{STRINGS.thirdParties.newThirdParty}</span>
         </button>
       </div>
 
@@ -314,7 +318,7 @@ export const ThirdPartiesPage: React.FC = () => {
                 : 'erp-btn-ghost'
             }`}
           >
-            Todos ({parties.length})
+            {STRINGS.common.all} ({parties.length})
           </button>
           <button
             onClick={() => setActiveTabFilter('clientes')}
@@ -345,7 +349,7 @@ export const ThirdPartiesPage: React.FC = () => {
           />
           <input
             type="text"
-            placeholder="Buscar por NIT, razón social o ciudad..."
+            placeholder={STRINGS.thirdParties.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="erp-search-input"
@@ -353,26 +357,130 @@ export const ThirdPartiesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* TABLA DE TERCEROS */}
-      <div className="erp-table-container">
+      {/* MOBILE CARDS VIEW (< md) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="erp-card py-12 text-center" style={{ color: 'var(--text-muted)' }}>
+            Cargando directorio de terceros...
+          </div>
+        ) : filteredParties.length === 0 ? (
+          <div className="erp-card py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            No se encontraron terceros registrados con ese criterio.
+          </div>
+        ) : (
+          filteredParties.map((party) => (
+            <div
+              key={party.id}
+              className="erp-card erp-card-interactive p-4 space-y-3"
+              onClick={() => handleOpenEditModal(party)}
+            >
+              {/* Header: Name, Tipo and Edit */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Building2 className="w-4 h-4 shrink-0" style={{ color: 'var(--brand-orange)' }} />
+                  <span className="font-bold text-sm truncate" style={{ color: 'var(--text-primary)' }}>
+                    {party.razon_social}
+                  </span>
+                </div>
+                <div className="erp-action-group" onClick={(e) => e.stopPropagation()}>
+                  {party.es_cliente && (
+                    <button
+                      onClick={() => navigate(`/quotations/new?thirdPartyId=${party.id}`)}
+                      className="erp-action-btn erp-action-btn-excel"
+                      title={STRINGS.common.generateQuotation}
+                      aria-label={STRINGS.common.generateQuotation}
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleOpenEditModal(party)}
+                    className="erp-action-btn erp-action-btn-edit"
+                    title={STRINGS.thirdParties.editTooltip}
+                    aria-label={STRINGS.common.edit}
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Subheader: NIT + Pills */}
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="font-mono font-bold" style={{ color: 'var(--brand-orange-text)' }}>
+                  {formatNit(party.identificacion, party.dv)}
+                  <span className="ml-1 text-[10px] font-sans" style={{ color: 'var(--text-muted)' }}>({party.tipo_id})</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {party.es_cliente && (
+                    <span className="erp-badge-orange text-[9px] px-2 py-0.5">{STRINGS.common.client}</span>
+                  )}
+                  {party.es_proveedor && (
+                    <span className="erp-badge-blue text-[9px] px-2 py-0.5">{STRINGS.common.provider}</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Location & Contact */}
+              <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                <div>
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.thirdParties.fieldLocation}</span>
+                  <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                    {party.ciudad || '--'}, {party.pais || '--'}
+                  </div>
+                </div>
+                <div>
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.phone}</span>
+                  <div className="text-[11px] truncate flex items-center gap-1 font-mono" style={{ color: 'var(--text-secondary)' }}>
+                    <Phone className="w-3 h-3 text-muted" />
+                    {party.telefono || '--'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Email & Terms */}
+              <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                <div>
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.thirdParties.fieldBillingEmail}</span>
+                  <div className="text-[11px] truncate font-mono" style={{ color: 'var(--text-muted)' }} title={party.correo_fe || party.email}>
+                    {party.correo_fe || party.email || '--'}
+                  </div>
+                </div>
+                <div>
+                  <span className="erp-label text-[9px] mb-0.5">{STRINGS.thirdParties.fieldPaymentTerm}</span>
+                  <div>
+                    {party.dias_credito > 0 ? (
+                      <span className="erp-badge-emerald text-[9px]">{party.dias_credito} Días</span>
+                    ) : (
+                      <span className="erp-badge-slate text-[9px]">{STRINGS.thirdParties.termCash}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* TABLA DE TERCEROS (Desktop >= md) */}
+      <div className="hidden md:block erp-table-container">
         <table className="erp-table">
           <thead>
             <tr>
-              <th className="erp-th">Identificación / NIT</th>
-              <th className="erp-th">Razón Social / Nombre</th>
-              <th className="erp-th">Contacto & Ubicación</th>
-              <th className="erp-th">Correo Facturación</th>
-              <th className="erp-th">Vendedor</th>
-              <th className="erp-th">Crédito</th>
-              <th className="erp-th">Tipo</th>
-              <th className="erp-th text-right">Acción</th>
+              <th className="erp-th">{STRINGS.common.nit}</th>
+              <th className="erp-th">{STRINGS.common.clientName}</th>
+              <th className="erp-th">{STRINGS.thirdParties.colContact}</th>
+              <th className="erp-th">{STRINGS.thirdParties.fieldBillingEmail}</th>
+              <th className="erp-th">{STRINGS.quotationCreate.seller}</th>
+              <th className="erp-th">{STRINGS.thirdParties.termCredit}</th>
+              <th className="erp-th">{STRINGS.thirdParties.colType}</th>
+              <th className="erp-th text-right">{STRINGS.common.actions}</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
                 <td colSpan={8} className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-                  Cargando directorio de terceros...
+                  {STRINGS.common.loading}
                 </td>
               </tr>
             ) : filteredParties.length === 0 ? (
@@ -414,14 +522,14 @@ export const ThirdPartiesPage: React.FC = () => {
                     {party.dias_credito > 0 ? (
                       <span className="erp-badge-emerald whitespace-nowrap">{party.dias_credito} {party.dias_credito === 1 ? 'Día' : 'Días'}</span>
                     ) : (
-                      <span className="erp-badge-slate whitespace-nowrap">Contado</span>
+                      <span className="erp-badge-slate whitespace-nowrap">{STRINGS.thirdParties.termCash}</span>
                     )}
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       {party.es_cliente && (
                         <PreviewPill
-                          label="Cliente"
+                          label={STRINGS.common.client}
                           icon={UserCheck}
                           variant="orange"
                           title={`Ficha Comercial — ${party.razon_social}`}
@@ -438,9 +546,9 @@ export const ThirdPartiesPage: React.FC = () => {
                             },
                             {
                               id: 'credito',
-                              title: party.dias_credito > 0 ? `${party.dias_credito} Días` : 'Contado',
+                              title: party.dias_credito > 0 ? `${party.dias_credito} Días` : STRINGS.thirdParties.termCash,
                               subtitle: 'Condición de Pago',
-                              badge: { text: party.dias_credito > 0 ? 'Crédito' : 'Contado', variant: 'emerald' },
+                              badge: { text: party.dias_credito > 0 ? STRINGS.thirdParties.termCredit : STRINGS.thirdParties.termCash, variant: 'emerald' },
                             },
                             {
                               id: 'correo',
@@ -460,7 +568,7 @@ export const ThirdPartiesPage: React.FC = () => {
                       )}
                       {party.es_proveedor && (
                         <PreviewPill
-                          label="Proveedor"
+                          label={STRINGS.common.provider}
                           icon={Building2}
                           variant="blue"
                           title={`Ficha de Proveedor — ${party.razon_social}`}
@@ -476,9 +584,9 @@ export const ThirdPartiesPage: React.FC = () => {
                             },
                             {
                               id: 'credito',
-                              title: party.dias_credito > 0 ? `${party.dias_credito} Días` : 'Contado',
+                              title: party.dias_credito > 0 ? `${party.dias_credito} Días` : STRINGS.thirdParties.termCash,
                               subtitle: 'Plazo de Pago',
-                              badge: { text: party.dias_credito > 0 ? 'Crédito' : 'Contado', variant: 'emerald' },
+                              badge: { text: party.dias_credito > 0 ? STRINGS.thirdParties.termCredit : STRINGS.thirdParties.termCash, variant: 'emerald' },
                             },
                             {
                               id: 'contacto',
@@ -494,11 +602,21 @@ export const ThirdPartiesPage: React.FC = () => {
                   </td>
                   <td className="erp-td text-right whitespace-nowrap">
                     <div className="erp-action-group">
+                      {party.es_cliente && (
+                        <button
+                          onClick={() => navigate(`/quotations/new?thirdPartyId=${party.id}`)}
+                          className="erp-action-btn erp-action-btn-excel"
+                          title={STRINGS.common.generateQuotation}
+                          aria-label={STRINGS.common.generateQuotation}
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => handleOpenEditModal(party)}
                         className="erp-action-btn erp-action-btn-edit"
-                        title="Editar información del tercero"
-                        aria-label="Editar tercero"
+                        title={STRINGS.thirdParties.editTooltip}
+                        aria-label={STRINGS.common.edit}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -539,7 +657,7 @@ export const ThirdPartiesPage: React.FC = () => {
                 type="button"
                 onClick={() => setShowModal(false)}
                 className="erp-icon-btn p-2"
-                aria-label="Cerrar modal"
+                aria-label={STRINGS.common.closeModalAria}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -597,49 +715,50 @@ export const ThirdPartiesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <div className="sm:col-span-3">
-                      <label className="erp-label">Tipo de Id</label>
+                      <label className="erp-label">{STRINGS.thirdParties.idTypeLabel}</label>
                       <select
                         value={tipoId}
                         onChange={(e) => setTipoId(e.target.value as TipoId)}
                         className="erp-select py-1.5 text-xs"
                       >
-                        <option value="NIT">NIT</option>
-                        <option value="CC">Cédula de Ciudadanía (CC)</option>
-                        <option value="CE">Cédula de Extranjería (CE)</option>
-                        <option value="PA">Pasaporte (PA)</option>
-                        <option value="TI">Tarjeta de Identidad (TI)</option>
+                        <option value="NIT">{STRINGS.common.nit}</option>
+                        <option value="CC">{STRINGS.thirdParties.idTypeCC}</option>
+                        <option value="CE">{STRINGS.thirdParties.idTypeCE}</option>
+                        <option value="PA">{STRINGS.thirdParties.idTypePassport}</option>
+                        <option value="TI">{STRINGS.thirdParties.idTypeTI}</option>
                       </select>
                     </div>
 
-                    <div className="sm:col-span-4">
-                      <label className="erp-label">Identificación / Número *</label>
-                      <input
-                        type="text"
-                        placeholder="Ej: 830090754"
-                        value={identificacion}
-                        onChange={(e) => handleIdentificacionChange(e.target.value)}
-                        required
-                        className="erp-input py-1.5 text-xs font-mono"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-1">
-                      <label className="erp-label" title="Dígito de Verificación">DV</label>
-                      <input
-                        type="text"
-                        maxLength={1}
-                        value={dv}
-                        onChange={(e) => setDv(e.target.value)}
-                        className="erp-input py-1.5 text-xs text-center font-mono font-bold"
-                      />
+                    <div className="sm:col-span-5 grid grid-cols-4 gap-2">
+                      <div className="col-span-3">
+                        <label className="erp-label">{STRINGS.common.nit} *</label>
+                        <input
+                          type="text"
+                          placeholder={STRINGS.thirdParties.placeholderNitExample}
+                          value={identificacion}
+                          onChange={(e) => handleIdentificacionChange(e.target.value)}
+                          required
+                          className="erp-input py-1.5 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <label className="erp-label" title={STRINGS.thirdParties.dvTooltip}>DV</label>
+                        <input
+                          type="text"
+                          maxLength={1}
+                          value={dv}
+                          onChange={(e) => setDv(e.target.value)}
+                          className="erp-input py-1.5 text-xs text-center font-mono font-bold"
+                        />
+                      </div>
                     </div>
 
                     {tipoPersona === 'juridica' ? (
                       <div className="sm:col-span-4">
-                        <label className="erp-label">Razón Social *</label>
+                        <label className="erp-label">{STRINGS.common.clientName} *</label>
                         <input
                           type="text"
-                          placeholder="Ej: ALBAUGH COLOMBIA S.A.S."
+                          placeholder={STRINGS.thirdParties.placeholderRazonSocialExample}
                           value={razonSocial}
                           onChange={(e) => setRazonSocial(e.target.value)}
                           required
@@ -648,7 +767,7 @@ export const ThirdPartiesPage: React.FC = () => {
                       </div>
                     ) : (
                       <div className="sm:col-span-4">
-                        <label className="erp-label">Fecha de Registro</label>
+                        <label className="erp-label">{STRINGS.thirdParties.registrationDateLabel}</label>
                         <input
                           type="date"
                           value={fechaRegistro}
@@ -660,9 +779,9 @@ export const ThirdPartiesPage: React.FC = () => {
                   </div>
 
                   {tipoPersona === 'natural' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                       <div>
-                        <label className="erp-label">Primer Apellido *</label>
+                        <label className="erp-label">{STRINGS.thirdParties.firstLastNameLabel}</label>
                         <input
                           type="text"
                           value={primerApellido}
@@ -672,7 +791,7 @@ export const ThirdPartiesPage: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="erp-label">Segundo Apellido</label>
+                        <label className="erp-label">{STRINGS.thirdParties.secondLastNameLabel}</label>
                         <input
                           type="text"
                           value={segundoApellido}
@@ -681,7 +800,7 @@ export const ThirdPartiesPage: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="erp-label">Primer Nombre *</label>
+                        <label className="erp-label">{STRINGS.thirdParties.firstNameLabel}</label>
                         <input
                           type="text"
                           value={primerNombre}
@@ -691,7 +810,7 @@ export const ThirdPartiesPage: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="erp-label">Segundo Nombre</label>
+                        <label className="erp-label">{STRINGS.thirdParties.secondNameLabel}</label>
                         <input
                           type="text"
                           value={segundoNombre}
@@ -711,30 +830,30 @@ export const ThirdPartiesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <div className="sm:col-span-6">
-                      <label className="erp-label">Dirección</label>
+                      <label className="erp-label">{STRINGS.common.address}</label>
                       <input
                         type="text"
-                        placeholder="Ej: CARRERA 22 NO. 98-82 OF 703"
+                        placeholder={STRINGS.thirdParties.placeholderAddressExample}
                         value={direccion}
                         onChange={(e) => setDireccion(e.target.value)}
                         className="erp-input py-1.5 text-xs uppercase"
                       />
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="erp-label">Ciudad</label>
+                      <label className="erp-label">{STRINGS.thirdParties.fieldCity}</label>
                       <input
                         type="text"
-                        placeholder="Bogotá D.C."
+                        placeholder={STRINGS.thirdParties.placeholderCityExample}
                         value={ciudad}
                         onChange={(e) => setCiudad(e.target.value)}
                         className="erp-input py-1.5 text-xs"
                       />
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="erp-label">País</label>
+                      <label className="erp-label">{STRINGS.thirdParties.fieldCountry}</label>
                       <input
                         type="text"
-                        placeholder="Colombia"
+                        placeholder={STRINGS.thirdParties.placeholderCountryExample}
                         value={pais}
                         onChange={(e) => setPais(e.target.value)}
                         className="erp-input py-1.5 text-xs"
@@ -744,20 +863,20 @@ export const ThirdPartiesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <div className="sm:col-span-6">
-                      <label className="erp-label">Nombre del Contacto</label>
+                      <label className="erp-label">{STRINGS.common.contactPerson}</label>
                       <input
                         type="text"
-                        placeholder="Ej: Juan Pérez"
+                        placeholder={STRINGS.thirdParties.placeholderContactExample}
                         value={nombreContacto}
                         onChange={(e) => setNombreContacto(e.target.value)}
                         className="erp-input py-1.5 text-xs uppercase"
                       />
                     </div>
                     <div className="sm:col-span-6">
-                      <label className="erp-label">Correo de Facturación Electrónica</label>
+                      <label className="erp-label">{STRINGS.thirdParties.electronicBillingEmailLabel}</label>
                       <input
                         type="email"
-                        placeholder="facturacion@empresa.com"
+                        placeholder={STRINGS.thirdParties.placeholderEmailExample}
                         value={correoFe}
                         onChange={(e) => setCorreoFe(e.target.value)}
                         className="erp-input py-1.5 text-xs"
@@ -767,7 +886,7 @@ export const ThirdPartiesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <div className="sm:col-span-6">
-                      <label className="erp-label">Teléfono</label>
+                      <label className="erp-label">{STRINGS.common.phone}</label>
                       <input
                         type="text"
                         placeholder="573192156833"
@@ -777,10 +896,10 @@ export const ThirdPartiesPage: React.FC = () => {
                       />
                     </div>
                     <div className="sm:col-span-6">
-                      <label className="erp-label">Sucursal</label>
+                      <label className="erp-label">{STRINGS.thirdParties.fieldBranch}</label>
                       <input
                         type="text"
-                        placeholder="PRINCIPAL"
+                        placeholder={STRINGS.thirdParties.placeholderBranchExample}
                         value={nombreSucursal}
                         onChange={(e) => setNombreSucursal(e.target.value)}
                         className="erp-input py-1.5 text-xs uppercase"
@@ -797,17 +916,17 @@ export const ThirdPartiesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <div className="sm:col-span-5">
-                      <label className="erp-label">Vendedor Comercial Asignado</label>
+                      <label className="erp-label">{STRINGS.common.commercialAdvisor}</label>
                       <input
                         type="text"
-                        placeholder="Nombre del asesor comercial"
+                        placeholder={STRINGS.thirdParties.placeholderSellerExample}
                         value={vendedor}
                         onChange={(e) => setVendedor(e.target.value)}
                         className="erp-input py-1.5 text-xs uppercase"
                       />
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="erp-label">Días de Crédito</label>
+                      <label className="erp-label">{STRINGS.thirdParties.creditDaysLabel}</label>
                       <input
                         type="number"
                         min={0}
@@ -817,10 +936,10 @@ export const ThirdPartiesPage: React.FC = () => {
                       />
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="erp-label">Correo de Notificaciones</label>
+                      <label className="erp-label">{STRINGS.common.notificationEmail}</label>
                       <input
                         type="email"
-                        placeholder="contacto@empresa.com"
+                        placeholder={STRINGS.blCreate.fieldConsigneeEmailPlaceholder}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="erp-input py-1.5 text-xs"
@@ -836,7 +955,7 @@ export const ThirdPartiesPage: React.FC = () => {
                         onChange={(e) => setAutorizaEmail(e.target.checked)}
                         className="rounded accent-[#F35815]"
                       />
-                      <span>Autorizar envío de cotizaciones e instrucciones por correo electrónico</span>
+                      <span>{STRINGS.thirdParties.authEmailNotificationsCheckbox}</span>
                     </label>
                   </div>
                 </div>
@@ -876,25 +995,27 @@ export const ThirdPartiesPage: React.FC = () => {
               </div>
 
               {/* 3. FOOTER PINNED */}
-              <div className="erp-modal-footer">
+              <div className="erp-modal-footer flex-col sm:flex-row gap-2 sm:gap-3">
                 <span className="text-[11px] mr-auto hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
                   * Campos requeridos para expedición y recepción
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="erp-btn-secondary"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="erp-btn-primary"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>{saving ? 'Guardando...' : 'Guardar Tercero'}</span>
-                </button>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setShowModal(false)}
+                    className="erp-btn-secondary flex-1 sm:flex-initial"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="erp-btn-primary flex-1 sm:flex-initial"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{saving ? 'Guardando...' : 'Guardar Tercero'}</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>

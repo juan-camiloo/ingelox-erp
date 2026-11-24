@@ -123,7 +123,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSession(null);
       setUser(null);
       setProfile(null);
-      setAccessDeniedError('Acceso denegado: El ERP Ingelox es un centro de operaciones exclusivo para colaboradores internos. Si eres cliente, por favor ingresa al portal de seguimiento de clientes.');
+      setAccessDeniedError('Acceso denegado: Este es un centro administrativo. Si eres cliente, por favor ingresa al portal de seguimiento de clientes.');
       setLoading(false);
       return;
     }

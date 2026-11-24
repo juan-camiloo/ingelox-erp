@@ -261,7 +261,7 @@ export const OperationsPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="erp-page-title">
-            {STRINGS.operations.title}
+            {STRINGS.navigation.trafficControl}
           </h1>
           <p className="erp-page-subtitle">
             {STRINGS.operations.subtitle}
@@ -275,7 +275,7 @@ export const OperationsPage: React.FC = () => {
             className="erp-btn-secondary"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-brand-orange' : ''}`} />
-            <span>{STRINGS.operations.refresh}</span>
+            <span>{STRINGS.common.refresh}</span>
           </button>
           <button
             onClick={() => navigate('/shipments/new')}
@@ -288,10 +288,10 @@ export const OperationsPage: React.FC = () => {
       </div>
 
       {/* KPI METRIC CARDS */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         <button
           onClick={() => setActiveTab('all')}
-          className="erp-kpi-card"
+          className="erp-kpi-card col-span-2 sm:col-span-1"
           style={activeTab === 'all' ? {
             borderColor: 'var(--brand-orange)',
             boxShadow: '0 0 0 1px var(--brand-orange-ring)',
@@ -361,27 +361,29 @@ export const OperationsPage: React.FC = () => {
         </div>
 
         {/* Dropdowns */}
-        <div className="flex items-center gap-2.5 w-full md:w-auto">
-          <select
-            value={selectedOp}
-            onChange={(e) => setSelectedOp(e.target.value)}
-            className="erp-filter-select"
-          >
-            <option value="all">{STRINGS.operations.filterOpAll}</option>
-            <option value="expo">{STRINGS.operations.filterOpExpo}</option>
-            <option value="impo">{STRINGS.operations.filterOpImpo}</option>
-          </select>
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2 flex-1 md:flex md:items-center md:gap-2.5">
+            <select
+              value={selectedOp}
+              onChange={(e) => setSelectedOp(e.target.value)}
+              className="erp-filter-select w-full min-w-0"
+            >
+              <option value="all">{STRINGS.operations.filterOpAll}</option>
+              <option value="expo">{STRINGS.operations.filterOpExpo}</option>
+              <option value="impo">{STRINGS.operations.filterOpImpo}</option>
+            </select>
 
-          <select
-            value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value)}
-            className="erp-filter-select"
-          >
-            <option value="all">{STRINGS.operations.filterTypeAll}</option>
-            <option value="maritime">{STRINGS.operations.filterTypeMaritime}</option>
-            <option value="air">{STRINGS.operations.filterTypeAir}</option>
-            <option value="land">{STRINGS.operations.filterTypeLand}</option>
-          </select>
+            <select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              className="erp-filter-select w-full min-w-0"
+            >
+              <option value="all">{STRINGS.operations.filterTypeAll}</option>
+              <option value="maritime">{STRINGS.common.transportMaritime}</option>
+              <option value="air">{STRINGS.common.transportAir}</option>
+              <option value="land">{STRINGS.common.transportLand}</option>
+            </select>
+          </div>
 
           {(searchQuery || selectedType !== 'all' || selectedOp !== 'all' || activeTab !== 'all') && (
             <button
@@ -391,31 +393,196 @@ export const OperationsPage: React.FC = () => {
                 setSelectedOp('all');
                 setActiveTab('all');
               }}
-              className="text-xs underline cursor-pointer transition-colors"
+              className="text-xs underline cursor-pointer transition-colors px-2 py-1 shrink-0 ml-auto md:ml-0"
               style={{ color: 'var(--text-muted)' }}
             >
-              Limpiar
+              {STRINGS.common.clear}
             </button>
           )}
         </div>
       </div>
 
-      {/* DATA GRID TABLE */}
-      <div className="erp-table-container" style={{ backgroundColor: 'var(--surface-base)', boxShadow: 'var(--shadow-card)' }}>
+      {/* MOBILE CARDS VIEW (< md) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="erp-card py-12 text-center text-slate-400">
+            <div className="flex items-center justify-center gap-2">
+              <RefreshCw className="w-4 h-4 animate-spin text-brand-orange" />
+              <span>{STRINGS.common.loading}</span>
+            </div>
+          </div>
+        ) : filteredShipments.length === 0 ? (
+          <div className="erp-card py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            {STRINGS.operations.emptyState}
+          </div>
+        ) : (
+          filteredShipments.map((shipment) => {
+            const overdue = isEtaOverdue(shipment.eta, shipment.current_status);
+            const freeDaysInfo = calculateFreeDaysRemaining(shipment.ata || shipment.eta, shipment.free_days);
+
+            return (
+              <div
+                key={shipment.id}
+                className="erp-card erp-card-interactive p-4 space-y-3"
+                onClick={() => navigate(`/shipments/${shipment.id}`)}
+              >
+                {/* Header: DO, icon and status chip */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="p-1.5 rounded-lg shrink-0" style={{ backgroundColor: 'var(--surface-raised)' }}>
+                      {renderTransportIcon(shipment.shipment_type)}
+                    </span>
+                    <span className="font-mono font-bold text-sm tracking-wide" style={{ color: 'var(--brand-orange-text)' }}>
+                      {shipment.do_number}
+                    </span>
+                  </div>
+                  <span className="erp-status-chip text-[10px] shrink-0">
+                    {getShipmentStatusLabel(shipment.current_status)}
+                  </span>
+                </div>
+
+                {/* Consignee & Exporter */}
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-xs truncate" style={{ color: 'var(--text-primary)' }}>
+                    {shipment.consignee || '--'}
+                  </div>
+                  {shipment.exporter && (
+                    <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
+                      Exp: {shipment.exporter}
+                    </div>
+                  )}
+                </div>
+
+                {/* Route and Carrier */}
+                <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <div className="min-w-0">
+                    <span className="erp-label text-[9px] mb-0.5">{STRINGS.instructionCreate.route}</span>
+                    <div className="font-medium text-[11px] truncate" style={{ color: 'var(--text-primary)' }}>
+                      {shipment.origin || '--'} → {shipment.destination || '--'}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentCreate.carrier}</span>
+                    <div className="font-medium text-[11px] truncate" style={{ color: 'var(--text-primary)' }}>
+                      {shipment.carrier || '--'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dates & Free days */}
+                <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <div>
+                    <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.eta}</span>
+                    <div className="font-mono text-[11px] font-semibold" style={overdue ? { color: 'var(--color-danger)' } : { color: 'var(--text-primary)' }}>
+                      {formatDateDisplay(shipment.eta)}
+                      {overdue && <span className="ml-1 text-[9px] font-bold">{STRINGS.common.overdueDemora}</span>}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="erp-label text-[9px] mb-0.5">{STRINGS.operations.tabFreeDaysAlert}</span>
+                    {freeDaysInfo ? (
+                      <span className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                        freeDaysInfo.isOverdue
+                          ? 'text-rose-500 font-bold'
+                          : freeDaysInfo.isExpiringSoon
+                          ? 'text-amber-500 font-bold'
+                          : 'text-emerald-500 font-semibold'
+                      }`}>
+                        {freeDaysInfo.isOverdue ? `${STRINGS.shipmentDetail.freeDaysBadgeOverdue} (${Math.abs(freeDaysInfo.remainingDays)}d)` : `${freeDaysInfo.remainingDays} ${STRINGS.shipmentDetail.freeDaysBadgeDays}`}
+                      </span>
+                    ) : (
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {shipment.free_days ? `${shipment.free_days}${STRINGS.shipmentDetail.agreedDaysSuffix}` : '--'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Transport Doc (AWB / BL / Booking) & Containers if available */}
+                {(shipment.air_waybill || shipment.container_number) && (
+                  <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.transportDoc}</span>
+                      <div className="font-mono font-bold text-[11px] truncate" style={{ color: 'var(--brand-orange-text)' }}>
+                        {shipment.air_waybill || '--'}
+                      </div>
+                    </div>
+                    {shipment.container_number ? (
+                      <div className="min-w-0">
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.operations.containerLabel}</span>
+                        <div className="font-mono font-bold text-[11px] truncate" style={{ color: 'var(--text-primary)' }}>
+                          {shipment.container_number}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="min-w-0">
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.operations.flightEquipmentLabel}</span>
+                        <div className="font-medium text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                          {shipment.flight_vessel || '--'}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex items-center justify-end gap-2 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }} onClick={(e) => e.stopPropagation()}>
+                  {shipment.shipment_type === 'air' ? (
+                    <button
+                      onClick={() => navigate(`/awb/new?shipmentId=${shipment.id}`)}
+                      title={STRINGS.common.generateAwb}
+                      className="erp-btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
+                    >
+                      <Plane className="w-3.5 h-3.5 text-[#ff6600]" />
+                      <span>{STRINGS.navigation.awb}</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => navigate(`/bl/new?shipmentId=${shipment.id}`)}
+                      title={STRINGS.common.generateBl}
+                      className="erp-btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
+                    >
+                      <Ship className="w-3.5 h-3.5 text-blue-400" />
+                      <span>{STRINGS.navigation.bl}</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleOpenQuickUpdate(shipment)}
+                    className="erp-btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5" style={{ color: 'var(--brand-orange)' }} />
+                    <span>{STRINGS.operations.quickUpdateTitle}</span>
+                  </button>
+                  <button
+                    onClick={() => navigate(`/shipments/${shipment.id}`)}
+                    className="erp-btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{STRINGS.common.view}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* DATA GRID TABLE (Desktop & Tablet >= md) */}
+      <div className="hidden md:block erp-table-container" style={{ backgroundColor: 'var(--surface-base)', boxShadow: 'var(--shadow-card)' }}>
         <div className="overflow-x-auto">
           <table className="erp-table">
             <thead>
               <tr>
-                <th className="erp-th">DO / Referencia</th>
-                <th className="erp-th">Modo</th>
-                <th className="erp-th">Exportador / Consignatario</th>
-                <th className="erp-th">Ruta (Origen → Destino)</th>
-                <th className="erp-th">Transportador / Ref</th>
-                <th className="erp-th">ETD / ATD</th>
-                <th className="erp-th">ETA / ATA</th>
-                <th className="erp-th text-center">Días Libres</th>
-                <th className="erp-th">Estado Operativo</th>
-                <th className="erp-th text-right">Acciones</th>
+                <th className="erp-th">{STRINGS.instructions.colDo}</th>
+                <th className="erp-th">{STRINGS.operations.colTransport}</th>
+                <th className="erp-th">{STRINGS.operations.colParties}</th>
+                <th className="erp-th">{STRINGS.instructionCreate.route}</th>
+                <th className="erp-th">{STRINGS.shipmentCreate.carrier}</th>
+                <th className="erp-th">{STRINGS.operations.colDates}</th>
+                <th className="erp-th">{STRINGS.common.eta}</th>
+                <th className="erp-th text-center">{STRINGS.operations.tabFreeDaysAlert}</th>
+                <th className="erp-th">{STRINGS.operations.colStatus}</th>
+                <th className="erp-th text-right">{STRINGS.common.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -424,14 +591,14 @@ export const OperationsPage: React.FC = () => {
                   <td colSpan={10} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin text-brand-orange" />
-                      <span>Cargando matriz de tráfico...</span>
+                      <span>{STRINGS.common.loading}</span>
                     </div>
                   </td>
                 </tr>
               ) : filteredShipments.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-12 text-center" style={{ color: 'var(--text-muted)' }}>
-                    No se encontraron cargas con los filtros seleccionados.
+                    {STRINGS.operations.emptyState}
                   </td>
                 </tr>
               ) : (
@@ -459,11 +626,11 @@ export const OperationsPage: React.FC = () => {
                         <div className="flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
                           {renderTransportIcon(shipment.shipment_type)}
                           {shipment.shipment_type === 'air' ? (
-                            <span className="capitalize">aéreo</span>
+                            <span className="capitalize">{STRINGS.common.transportAir}</span>
                           ) : shipment.shipment_type === 'maritime' ? (
-                            <span className="capitalize">marítimo</span>
+                            <span className="capitalize">{STRINGS.common.transportMaritime}</span>
                           ) : (
-                            <span className="capitalize">terrestre</span>
+                            <span className="capitalize">{STRINGS.common.transportLand}</span>
                           )}
                         </div>
                       </td>
@@ -566,19 +733,38 @@ export const OperationsPage: React.FC = () => {
                       {/* Acciones */}
                       <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="erp-action-group">
+                          {shipment.shipment_type === 'air' ? (
+                            <button
+                              onClick={() => navigate(`/awb/new?shipmentId=${shipment.id}`)}
+                              title={STRINGS.common.generateAwb}
+                              className="erp-action-btn erp-action-btn-flow"
+                              aria-label={STRINGS.common.generateAwb}
+                            >
+                              <Plane className="w-3.5 h-3.5 text-[#ff6600]" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => navigate(`/bl/new?shipmentId=${shipment.id}`)}
+                              title={STRINGS.common.generateBl}
+                              className="erp-action-btn erp-action-btn-flow"
+                              aria-label={STRINGS.common.generateBl}
+                            >
+                              <Ship className="w-3.5 h-3.5 text-blue-400" />
+                            </button>
+                          )}
                           <button
                             onClick={() => navigate(`/shipments/${shipment.id}`)}
-                            title="Ver detalles completos del embarque"
+                            title={STRINGS.operations.viewDetailsTooltip}
                             className="erp-action-btn erp-action-btn-view"
-                            aria-label="Ver detalles"
+                            aria-label={STRINGS.common.viewDetails}
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleOpenQuickUpdate(shipment)}
-                            title="Actualización rápida / Registrar novedad"
+                            title={STRINGS.operations.quickUpdateTooltip}
                             className="erp-action-btn erp-action-btn-edit"
-                            aria-label="Actualización rápida"
+                            aria-label={STRINGS.common.quickUpdateAria}
                           >
                             <MessageSquarePlus className="w-3.5 h-3.5" />
                           </button>
@@ -608,7 +794,7 @@ export const OperationsPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                    Actualización Rápida: {quickUpdateShipment.do_number}
+                    {STRINGS.operations.quickUpdateModalPrefix} {quickUpdateShipment.do_number}
                   </h3>
                   <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
                     {quickUpdateShipment.consignee || quickUpdateShipment.exporter}
@@ -618,7 +804,7 @@ export const OperationsPage: React.FC = () => {
               <button
                 onClick={() => setQuickUpdateShipment(null)}
                 className="erp-icon-btn shrink-0"
-                aria-label="Cerrar modal"
+                aria-label={STRINGS.common.closeModalAria}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -633,9 +819,9 @@ export const OperationsPage: React.FC = () => {
                 )}
 
                 <div>
-                  <label className="erp-label">Nuevo Estado Operativo</label>
+                  <label className="erp-label">{STRINGS.operations.newStatusLabel}</label>
                   <select value={newStatus} onChange={(e) => setNewStatus(e.target.value)} className="erp-select">
-                    <option value="">Seleccionar estado...</option>
+                    <option value="">{STRINGS.operations.selectStatusOption}</option>
                     {(() => {
                       const op = inferShipmentOperationType(quickUpdateShipment.do_number) || 'expo';
                       return STATUS_OPTIONS_BY_OPERATION[op].map((st) => (
@@ -648,23 +834,23 @@ export const OperationsPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">Ubicación actual (Opcional)</label>
+                  <label className="erp-label">{STRINGS.operations.locationLabel}</label>
                   <input
                     type="text"
                     value={newLocation}
                     onChange={(e) => setNewLocation(e.target.value)}
-                    placeholder="Ej: Puerto de Buenaventura, Bodega Cartagena"
+                    placeholder={STRINGS.operations.locationPlaceholder}
                     className="erp-input"
                   />
                 </div>
 
                 <div>
-                  <label className="erp-label">Observación o Novedad</label>
+                  <label className="erp-label">{STRINGS.operations.observationLabel}</label>
                   <textarea
                     rows={3}
                     value={newObservation}
                     onChange={(e) => setNewObservation(e.target.value)}
-                    placeholder="Escribe el reporte o novedad de la operación..."
+                    placeholder={STRINGS.operations.observationPlaceholder}
                     className="erp-textarea"
                   />
                 </div>

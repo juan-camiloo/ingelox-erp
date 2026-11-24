@@ -61,7 +61,6 @@ export interface QuotationItem {
   cantidad: number;
   concepto: string;
   valor_unitario: number;
-  porcentaje_descuento: number;
   subtotal: number;
   iva: number;
   total: number;
@@ -99,6 +98,9 @@ export interface Quotation {
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
+  // Segmentación según tipo y vía de embarque
+  tipo_embarque?: 'EXPORTACION' | 'IMPORTACION' | 'NACIONAL';
+  via?: 'MARITIMO' | 'AEREO' | 'TERRESTRE';
   // Campos de normalización multimoneda y TRM
   trm_usd?: number | null; // TRM USD en pesos (COP)
   trm_eur?: number | null; // TRM EUR en pesos (COP)

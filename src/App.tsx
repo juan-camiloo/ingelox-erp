@@ -17,7 +17,10 @@ import { ThirdPartiesPage } from './pages/ThirdPartiesPage';
 import { BillingConceptsPage } from './pages/BillingConceptsPage';
 import AwbListPage from './pages/AwbListPage';
 import AwbCreatePage from './pages/AwbCreatePage';
+import BlListPage from './pages/BlListPage';
+import BlCreatePage from './pages/BlCreatePage';
 import { Loader2 } from 'lucide-react';
+import { STRINGS } from './constants/strings';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session, isInternal, loading, profile, accessDeniedError } = useAuth();
@@ -31,7 +34,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
     return (
       <div className="min-h-screen w-full bg-slate-950 [html:not(.dark)_&]:bg-slate-50 flex flex-col items-center justify-center gap-3 text-slate-400 [html:not(.dark)_&]:text-slate-500">
         <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
-        <span className="text-xs">Cargando Ingelox ERP...</span>
+        <span className="text-xs">{STRINGS.common.loading}</span>
       </div>
     );
   }
@@ -97,6 +100,9 @@ export function App() {
               <Route path="instructions/new" element={<InstructionCreatePage />} />
               <Route path="awb" element={<AwbListPage />} />
               <Route path="awb/new" element={<AwbCreatePage />} />
+              <Route path="bl" element={<BlListPage />} />
+              <Route path="bl/new" element={<BlCreatePage />} />
+              <Route path="bl/:id" element={<BlCreatePage />} />
               <Route path="third-parties" element={<ThirdPartiesPage />} />
               <Route path="billing-concepts" element={<BillingConceptsPage />} />
               <Route path="clients" element={<ClientsPage />} />
