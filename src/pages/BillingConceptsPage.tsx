@@ -7,12 +7,11 @@ import {
   Search,
   X,
   Save,
-  Edit2,
-  Trash2,
 } from 'lucide-react';
 import type { BillingConcept } from '../types/commercial';
 import { BillingConceptService } from '../services/commercialService';
 import { MarqueeText } from '../components/common/MarqueeText';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import { STRINGS } from '../constants/strings';
 
 export const BillingConceptsPage: React.FC = () => {
@@ -179,24 +178,13 @@ export const BillingConceptsPage: React.FC = () => {
                     {item.nombre}
                   </h3>
                 </div>
-                <div className="erp-action-group shrink-0">
-                  <button
-                    onClick={() => handleOpenEditModal(item)}
-                    className="erp-action-btn erp-action-btn-edit"
-                    title={STRINGS.billingConcepts.editConceptTooltip}
-                    aria-label={STRINGS.common.edit}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteConcept(item)}
-                    className="erp-action-btn erp-action-btn-delete"
-                    title={STRINGS.common.deleteConceptTooltip}
-                    aria-label={STRINGS.common.delete}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ListActionGroup
+                  onEdit={() => handleOpenEditModal(item)}
+                  editTitle={STRINGS.billingConcepts.editConceptTooltip}
+                  onDelete={() => handleDeleteConcept(item)}
+                  deleteTitle={STRINGS.billingConcepts.deleteFromCatalogTooltip}
+                  className="shrink-0"
+                />
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
@@ -287,24 +275,12 @@ export const BillingConceptsPage: React.FC = () => {
                       : '--'}
                   </td>
                   <td className="erp-td text-right whitespace-nowrap">
-                    <div className="erp-action-group">
-                      <button
-                        onClick={() => handleOpenEditModal(item)}
-                        className="erp-action-btn erp-action-btn-edit"
-                        title={STRINGS.billingConcepts.editConceptTooltip}
-                        aria-label={STRINGS.common.edit}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteConcept(item)}
-                        className="erp-action-btn erp-action-btn-delete"
-                        title={STRINGS.billingConcepts.deleteFromCatalogTooltip}
-                        aria-label={STRINGS.common.delete}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <ListActionGroup
+                      onEdit={() => handleOpenEditModal(item)}
+                      editTitle={STRINGS.billingConcepts.editConceptTooltip}
+                      onDelete={() => handleDeleteConcept(item)}
+                      deleteTitle={STRINGS.billingConcepts.deleteFromCatalogTooltip}
+                    />
                   </td>
                 </tr>
               ))

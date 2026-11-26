@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  FileSpreadsheet,
-  Save,
-  Printer,
-  Eye,
   Plus,
   Trash2,
   ArrowLeft,
@@ -18,6 +14,7 @@ import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildInstructionHtml } from '../templates/instructionPdfTemplate';
 import { STRINGS } from '../constants/strings';
 import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
+import DocumentDetailToolbar from '../components/common/DocumentDetailToolbar';
 
 const INCOTERMS = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'];
 const VIAS = ['MARITIMO', 'AEREO', 'TERRESTRE'];
@@ -338,10 +335,17 @@ export const InstructionCreatePage: React.FC = () => {
     await exportInstructionToExcel(currentInstructionObject, concepts);
   };
 
+  const handleDeleteCurrent = async () => {
+    if (!isEditing) return;
+    if (!confirm(`${STRINGS.instructions.deleteTooltip} ${doNumber}?`)) return;
+    await ShippingInstructionService.deleteInstruction(instructionId);
+    navigate('/instructions');
+  };
+
   return (
-    <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto pb-16">
+    <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto">
       {/* HEADER */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <button
             onClick={() => navigate('/instructions')}
@@ -360,51 +364,15 @@ export const InstructionCreatePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-          <button
-            type="button"
-            onClick={() => navigate(`/shipments/new?instructionId=${encodeURIComponent(instructionId)}`)}
-            className="erp-btn-secondary p-2 sm:px-4 sm:py-2"
-            title={STRINGS.instructionCreate.trafficTooltip}
-          >
-            <span className="text-blue-500 font-bold">DO</span>
-            <span className="hidden md:inline">{STRINGS.instructionCreate.openInTrafficBtn}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/shipments/new?instructionId=${instructionId}`)}
-            className="erp-btn-secondary p-2 sm:px-4 sm:py-2"
-            title={STRINGS.common.generateShipment}
-          >
-            <Truck className="w-4 h-4 text-[#ff6600]" />
-            <span className="hidden md:inline">{STRINGS.common.generateShipment}</span>
-          </button>
-          <button onClick={handlePreviewPdf} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.view}>
-            <Eye className="w-4 h-4" />
-            <span className="hidden md:inline">{STRINGS.common.view}</span>
-          </button>
-          <button onClick={handlePrintPdf} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.printPdf}>
-            <Printer className="w-4 h-4" />
-            <span className="hidden md:inline">{STRINGS.common.printPdf}</span>
-          </button>
-          <button onClick={handleExportExcel} disabled={isExporting} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.exportExcel}>
-            <FileSpreadsheet className="w-4 h-4" style={{ color: 'var(--color-success)' }} />
-            <span className="hidden md:inline">{STRINGS.common.exportExcel}</span>
-          </button>
-          <button onClick={handleSave} disabled={saving} className="erp-btn-primary px-3 sm:px-4 py-2">
-            <Save className="w-4 h-4" />
-            <span>{saving ? STRINGS.common.saving : isEditing ? STRINGS.common.save : STRINGS.common.save}</span>
-          </button>
-        </div>
+        <DraftNoticeBanner
+          draftNotice={draftRestored ? STRINGS.instructionCreate.draftRestoredMsg : null}
+          onDiscard={() => {
+            clearFormDraft('instruction_create');
+            setDraftRestored(false);
+          }}
+          className="lg:w-auto shrink-0"
+        />
       </div>
-
-      <DraftNoticeBanner
-        draftNotice={draftRestored ? STRINGS.instructionCreate.draftRestoredMsg : null}
-        onDiscard={() => {
-          clearFormDraft('instruction_create');
-          setDraftRestored(false);
-        }}
-      />
 
       {/* SECCIÓN 1: DATOS GENERALES */}
       <div className="erp-card space-y-4">
@@ -910,6 +878,23 @@ export const InstructionCreatePage: React.FC = () => {
           className="erp-textarea font-mono"
         />
       </div>
+
+      <DocumentDetailToolbar
+        onPreview={handlePreviewPdf}
+        onPrintPdf={handlePrintPdf}
+        onExportExcel={handleExportExcel}
+        isExportingExcel={isExporting}
+        onDelete={isEditing ? handleDeleteCurrent : undefined}
+        onSave={handleSave}
+        isSaving={saving}
+        extraActions={[
+          {
+            label: STRINGS.common.generateShipment,
+            icon: Truck,
+            onClick: () => navigate(`/shipments/new?instructionId=${encodeURIComponent(instructionId)}`),
+          },
+        ]}
+      />
     </div>
   );
 };

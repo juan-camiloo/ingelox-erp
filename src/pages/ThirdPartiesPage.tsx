@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
 import {
   Users,
   Plus,
@@ -12,8 +11,6 @@ import {
   UserCheck,
   Briefcase,
   Save,
-  Edit2,
-  FileSpreadsheet,
 } from 'lucide-react';
 import type { ThirdParty, TipoPersona, TipoId } from '../types/commercial';
 import { ThirdPartyService } from '../services/commercialService';
@@ -21,10 +18,10 @@ import { calculateNitDv, formatNit } from '../lib/nitUtils';
 import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { PreviewPill } from '../components/common/PreviewPill';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import { STRINGS } from '../constants/strings';
 
 export const ThirdPartiesPage: React.FC = () => {
-  const navigate = useNavigate();
   const [parties, setParties] = useState<ThirdParty[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -276,6 +273,12 @@ export const ThirdPartiesPage: React.FC = () => {
     }
   };
 
+  const handleDeleteParty = async (party: ThirdParty) => {
+    if (!confirm(`${STRINGS.thirdParties.confirmDelete} ${party.razon_social}?`)) return;
+    await ThirdPartyService.deleteThirdParty(party.id);
+    await loadParties();
+  };
+
   const filteredParties = parties.filter((p) => {
     if (activeTabFilter === 'clientes' && !p.es_cliente) return false;
     if (activeTabFilter === 'proveedores' && !p.es_proveedor) return false;
@@ -382,26 +385,12 @@ export const ThirdPartiesPage: React.FC = () => {
                     {party.razon_social}
                   </span>
                 </div>
-                <div className="erp-action-group" onClick={(e) => e.stopPropagation()}>
-                  {party.es_cliente && (
-                    <button
-                      onClick={() => navigate(`/quotations/new?thirdPartyId=${party.id}`)}
-                      className="erp-action-btn erp-action-btn-excel"
-                      title={STRINGS.common.generateQuotation}
-                      aria-label={STRINGS.common.generateQuotation}
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => handleOpenEditModal(party)}
-                    className="erp-action-btn erp-action-btn-edit"
-                    title={STRINGS.thirdParties.editTooltip}
-                    aria-label={STRINGS.common.edit}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ListActionGroup
+                  onEdit={() => handleOpenEditModal(party)}
+                  editTitle={STRINGS.thirdParties.editTooltip}
+                  onDelete={() => handleDeleteParty(party)}
+                  deleteTitle={STRINGS.thirdParties.deleteTooltip}
+                />
               </div>
 
               {/* Subheader: NIT + Pills */}
@@ -601,26 +590,12 @@ export const ThirdPartiesPage: React.FC = () => {
                     </div>
                   </td>
                   <td className="erp-td text-right whitespace-nowrap">
-                    <div className="erp-action-group">
-                      {party.es_cliente && (
-                        <button
-                          onClick={() => navigate(`/quotations/new?thirdPartyId=${party.id}`)}
-                          className="erp-action-btn erp-action-btn-excel"
-                          title={STRINGS.common.generateQuotation}
-                          aria-label={STRINGS.common.generateQuotation}
-                        >
-                          <FileSpreadsheet className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => handleOpenEditModal(party)}
-                        className="erp-action-btn erp-action-btn-edit"
-                        title={STRINGS.thirdParties.editTooltip}
-                        aria-label={STRINGS.common.edit}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <ListActionGroup
+                      onEdit={() => handleOpenEditModal(party)}
+                      editTitle={STRINGS.thirdParties.editTooltip}
+                      onDelete={() => handleDeleteParty(party)}
+                      deleteTitle={STRINGS.thirdParties.deleteTooltip}
+                    />
                   </td>
                 </tr>
               ))

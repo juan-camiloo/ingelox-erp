@@ -3,128 +3,6 @@ import type { AirWaybill } from '../types/awb';
 
 const STORAGE_KEY = 'ingelox_air_waybills';
 
-// Initial mock data based on the official template for seamless testing
-const DEFAULT_AWBS: AirWaybill[] = [
-  {
-    id: 'awb-729-45241232',
-    do_number: 'EXP-26042',
-    airline_code: '729',
-    awb_number: '45241232',
-    full_awb_number: '729-45241232',
-    airline_name: 'Tampa Cargo S.A.S',
-    status: 'emitida',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-
-    // Shipper
-    shipper_name: 'INGELOX S.A.S.',
-    shipper_nit: '900.526.917-1',
-    shipper_address: 'CARRERA 61 No. 100 - 78',
-    shipper_phone: '(601) 4650855',
-    shipper_city_country: 'Bogotá, Colombia C.P. 111211',
-    shipper_email: 'Ingelox@ingelox.com',
-    shipper_account_no: '',
-
-    // Consignee
-    consignee_name: 'LINK GL SA DE CV',
-    consignee_tax_id: 'LGL1508272X3',
-    consignee_address: 'AV. INSURGENTES SUR 716, 8-A, COL. DEL VALLE NORTE, BENITO JUAREZ, C.P. 03103',
-    consignee_phone: '0155 8880 1637 Ext. 121',
-    consignee_city_country: 'CDMX, MEXICO',
-    consignee_email: 'customerservice@linkgl.com',
-
-    // Agent
-    agent_name: 'INGELOX S.A.S.',
-    agent_nit: '900.526.917-1',
-    agent_city_country: 'Bogotá, Colombia',
-    agent_iata_code: '76-1 0215/0003',
-    agent_account_no: '',
-
-    // Routing
-    origin_city: 'Bogota - Colombia',
-    origin_airport_code: 'BOG',
-    dest_airport_code: 'MEX',
-    first_carrier_acronym: 'Tampa Cargo S.A.S (QT)',
-    dest_city: 'CDMX - MEXICO',
-    flight_number: 'AV0072',
-    flight_date: new Date().toISOString().split('T')[0],
-
-    // Conditions
-    currency: 'USD',
-    chgs_code: '',
-    wt_val_payment: 'PPD',
-    other_payment: 'PPD',
-    declared_value_carriage: 'N.V.D.',
-    declared_value_customs: 'N.C.V.',
-    amount_insurance: 'N.I.L.',
-    handling_information: 'ATTACHED DOCUMENTS - CONSOLIDATED AS PER ATTACHED CARGO MANIFEST',
-    trm: 3208.66,
-
-    // Cargo
-    cargo: {
-      pieces: 31,
-      gross_weight: 2777.5,
-      weight_unit: 'k',
-      chargeable_weight: 2777.5,
-      rate_class: 'Q',
-      rate_charge_type: 'numeric',
-      rate_charge_value: 0.90,
-      rate_charge_display: '0.90',
-      total_charge_display: '2499.75',
-      nature_and_quantity: `CONSOLIDATED AS PER ATTACHED\nCARGO MANIFEST\nDIMS: CM QTY 4\nINVOICE: FX44239-FX44238-FX44237\nSAE: 6027775834299\nOA: OA953058\nHS CODE: 7609.00.00.00`,
-    },
-
-    // Other charges
-    other_charges_line1: 'FS: 0,26 X KILO',
-    due_agent_prepaid: 0,
-    due_agent_collect: 0,
-    due_carrier_prepaid: 722.15,
-    due_carrier_collect: 0,
-    valuation_charge_prepaid: 0,
-    valuation_charge_collect: 0,
-    tax_prepaid: 0,
-    tax_collect: 0,
-    total_prepaid: 3221.90, // 2499.75 + 722.15
-    total_collect: 0,
-
-    // Signatures
-    shipper_certification: 'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE',
-    executed_date: new Date().toISOString().split('T')[0],
-    executed_place: 'Bogota, Colombia',
-    carrier_signature: 'WE CERTIFY TO KNOW THE EXPORTER AND HIS ACTIVITIES LIKE RESPONSIBLE ORGANIZATION / CERTIFICAMOS CONOCER AL EXPORTADOR COMO UNA ENTIDAD SERIA Y RESPONSABLE',
-
-    // HAWBs
-    hawbs: [
-      {
-        id: 'hawb-1',
-        hawb_number: 'X26665',
-        shipper_name: 'SOLDEXEL S.A.S.',
-        shipper_nit: '900.106.777-5',
-        shipper_address: 'Calle 22 Sur No 27-50',
-        shipper_phone: '601 7561886',
-        shipper_city_country: 'Bogotá, Colombia',
-        shipper_email: 'comercioexterior@soldexel.com',
-        consignee_name: 'RECUBRIMIENTOS PLASTICOS DEL SURESTE SA DE CV',
-        consignee_tax_id: 'RPS950519N74',
-        consignee_address: 'AV. EL MARQUES No. 70, NAVE 1, PARQUE IND B QUINTANA, EL MARQUES, C.P. 76246',
-        consignee_phone: '(+52) 921 212 1959',
-        consignee_city_country: 'QUERETARO, MEXICO',
-        handling_information: 'ATTACHED DOCUMENTS',
-        pieces: 31,
-        gross_weight: 2777.5,
-        weight_unit: 'k',
-        chargeable_weight: 2777.5,
-        rate_charge_display: 'AS AGREED',
-        total_charge_display: 'AS AGREED',
-        nature_and_quantity: `ALUMINIO Y SUS MANUFACTURAS – ACCESORIOS\nDIMS: 13=69*64*44  3=80*51*74  15=69*62*65 CM QTY 4\nINVOICE: FX44239-FX44238-FX44237\nSAE: 6027775834299\nHS CODE: 7609.00.00.00`,
-        other_charges_line1: 'AS AGREED',
-        weight_charge_display: 'AS AGREED',
-        total_charges_display: 'AS AGREED',
-      },
-    ],
-  },
-];
-
 export const AwbService = {
   async getAwbs(): Promise<AirWaybill[]> {
     try {
@@ -148,8 +26,7 @@ export const AwbService = {
       } catch {}
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_AWBS));
-    return DEFAULT_AWBS;
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') as AirWaybill[];
   },
 
   async getAwbById(id: string): Promise<AirWaybill | null> {

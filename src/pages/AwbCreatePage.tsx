@@ -1,10 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Save,
   ArrowLeft,
-  ArrowRight,
-  FileSpreadsheet,
   Printer,
   Plus,
   Trash2,
@@ -13,7 +10,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Plane,
-  Eye,
   X,
 } from 'lucide-react';
 import { AwbService } from '../services/awbService';
@@ -30,6 +26,7 @@ import { STRINGS } from '../constants/strings';
 import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 import FormStepper from '../components/common/FormStepper';
 import TrafficPrefillCard from '../components/common/TrafficPrefillCard';
+import DocumentDetailToolbar from '../components/common/DocumentDetailToolbar';
 
 export default function AwbCreatePage() {
   const navigate = useNavigate();
@@ -735,6 +732,13 @@ export default function AwbCreatePage() {
     return buildAwbHtml(current, null, selectedCopy);
   }, [showPreviewModal, selectedCopy, getCurrentAwbObject]);
 
+  const handleDeleteCurrent = async () => {
+    if (!editId) return;
+    if (!confirm(STRINGS.awb.confirmDeleteAwb)) return;
+    await AwbService.deleteAwb(editId);
+    navigate('/awb');
+  };
+
   // Guías Hijas helpers
   const handleAddHawb = () => {
     const nextNum = hawbs.length + 1;
@@ -772,7 +776,7 @@ export default function AwbCreatePage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* HEADER */}
-      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <button
             onClick={() => navigate('/awb')}
@@ -799,98 +803,14 @@ export default function AwbCreatePage() {
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-          {/* Status selector */}
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value as any)}
-            className="erp-select text-xs py-1.5 px-2 sm:px-3 w-auto font-bold shrink-0"
-          >
-            <option value="borrador">{STRINGS.common.statusDraft}</option>
-            <option value="emitida">{STRINGS.bl.statusIssued}</option>
-            <option value="anulada">{STRINGS.bl.statusVoided}</option>
-          </select>
-
-          {/* Copy Selector */}
-          <select
-            value={selectedCopy}
-            onChange={(e) => setSelectedCopy(e.target.value)}
-            className="erp-select text-xs py-1.5 px-2 max-w-[140px] sm:max-w-[210px] font-semibold cursor-pointer truncate shrink-0"
-            title={STRINGS.awb.copySelectorTooltip}
-          >
-            <option value="ORIGINAL 1 (FOR ISSUING CARRIER)">{STRINGS.awb.copyOriginal1}</option>
-            <option value="ORIGINAL 2 (FOR CONSIGNEE/RECEIVER)">{STRINGS.awb.copyOriginal2}</option>
-            <option value="ORIGINAL 3 (FOR SHIPPER)">{STRINGS.awb.copyOriginal3}</option>
-            <option value="ORIGINAL 4 (A DELIVERY RECEIPT)">{STRINGS.awb.copyOriginal4}</option>
-            <option value="COPY 5 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy5}</option>
-            <option value="COPY 6 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy6}</option>
-            <option value="COPY 7 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy7}</option>
-            <option value="COPY 8 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy8}</option>
-            <option value="all">{STRINGS.awb.copyAll}</option>
-          </select>
-
-          {/* Vista Previa */}
-          <button
-            type="button"
-            onClick={() => setShowPreviewModal(true)}
-            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
-            title={STRINGS.common.preview}
-          >
-            <Eye className="w-3.5 h-3.5 text-sky-500" />
-            <span className="hidden md:inline">{STRINGS.common.preview}</span>
-          </button>
-
-          {/* Export Excel */}
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            disabled={isExporting}
-            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
-            title={STRINGS.awb.exportExcel}
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden md:inline">{STRINGS.awb.exportExcel}</span>
-          </button>
-
-          {/* Imprimir PDF */}
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
-            title={STRINGS.common.printPdf}
-          >
-            <Printer className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="hidden md:inline">{STRINGS.common.printPdf}</span>
-          </button>
-
-          {/* Guardar directo */}
-          <button
-            type="button"
-            onClick={() => handleSave()}
-            disabled={saving}
-            className="erp-btn-primary text-xs px-3 sm:px-4 py-2"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? STRINGS.common.saving : STRINGS.common.save}</span>
-          </button>
-        </div>
+        {/* DRAFT ALERT / AUTO-SAVE INDICATOR */}
+        <DraftNoticeBanner
+          lastSavedAt={lastSavedDraft}
+          draftNotice={draftNotice}
+          onDiscard={handleDiscardDraft}
+          className="lg:w-auto shrink-0"
+        />
       </div>
-
-      {/* DRAFT ALERT / AUTO-SAVE INDICATOR */}
-      <DraftNoticeBanner
-        lastSavedAt={lastSavedDraft}
-        draftNotice={draftNotice}
-        onDiscard={handleDiscardDraft}
-      />
-
-      {/* SELECTOR DE OPERACIÓN PARA AUTOCOMPLETAR LA GUÍA AÉREA */}
-      <TrafficPrefillCard
-        shipments={availableShipments}
-        selectedDo={doNumber}
-        onSelectShipment={handleApplyShipment}
-        defaultCarrierText={STRINGS.common.transportAir}
-      />
 
       {feedbackMsg && (
         <div
@@ -928,6 +848,14 @@ export default function AwbCreatePage() {
                 <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">1</span>
                 Número de Guía Aérea (Master)
               </h3>
+
+              {/* SELECTOR DE OPERACIÓN PARA AUTOCOMPLETAR LA GUÍA AÉREA */}
+              <TrafficPrefillCard
+                shipments={availableShipments}
+                selectedDo={doNumber}
+                onSelectShipment={handleApplyShipment}
+                defaultCarrierText={STRINGS.common.transportAir}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-3">
@@ -967,7 +895,7 @@ export default function AwbCreatePage() {
                   />
                 </div>
 
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-6 lg:col-span-3">
                   <label className="erp-label">{STRINGS.common.doNumber}</label>
                   <input
                     type="text"
@@ -978,10 +906,43 @@ export default function AwbCreatePage() {
                   />
                 </div>
 
-                <div className="sm:col-span-8 flex items-center p-3 rounded-lg bg-surface-raised border mt-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="sm:col-span-6 lg:col-span-3">
+                  <label className="erp-label">{STRINGS.common.status}</label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as any)}
+                    className="erp-select font-bold"
+                  >
+                    <option value="borrador">{STRINGS.common.statusDraft}</option>
+                    <option value="emitida">{STRINGS.awb.statusIssued}</option>
+                    <option value="anulada">{STRINGS.awb.statusVoided}</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-6 lg:col-span-3">
+                  <label className="erp-label">{STRINGS.awb.copySelectorTooltip}</label>
+                  <select
+                    value={selectedCopy}
+                    onChange={(e) => setSelectedCopy(e.target.value)}
+                    className="erp-select font-semibold truncate"
+                    title={STRINGS.awb.copySelectorTooltip}
+                  >
+                    <option value="ORIGINAL 1 (FOR ISSUING CARRIER)">{STRINGS.awb.copyOriginal1}</option>
+                    <option value="ORIGINAL 2 (FOR CONSIGNEE/RECEIVER)">{STRINGS.awb.copyOriginal2}</option>
+                    <option value="ORIGINAL 3 (FOR SHIPPER)">{STRINGS.awb.copyOriginal3}</option>
+                    <option value="ORIGINAL 4 (A DELIVERY RECEIPT)">{STRINGS.awb.copyOriginal4}</option>
+                    <option value="COPY 5 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy5}</option>
+                    <option value="COPY 6 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy6}</option>
+                    <option value="COPY 7 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy7}</option>
+                    <option value="COPY 8 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy8}</option>
+                    <option value="all">{STRINGS.awb.copyAll}</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-6 lg:col-span-3 flex items-center p-2.5 rounded-lg bg-surface-raised border mt-auto" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div>
                     <span className="text-[10px] font-bold text-muted block uppercase">{STRINGS.awb.masterAwbDocLabel}</span>
-                    <span className="font-mono text-base font-bold text-[#ff6600]">
+                    <span className="font-mono text-sm font-bold text-[#ff6600]">
                       {airlineCode || '---'} - {awbNumber || '--------'}
                     </span>
                   </div>
@@ -1949,46 +1910,23 @@ export default function AwbCreatePage() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEPPER NAVIGATION BUTTONS (ANTERIOR / SIGUIENTE / GUARDAR)                */}
+        {/* BARRA INFERIOR FLOTANTE DE ACCIONES Y NAVEGACIÓN DE PASOS                 */}
         {/* ========================================================================= */}
-        <div className="flex items-center justify-between pt-4 border-t" style={{ borderColor: 'var(--border-default)' }}>
-          <button
-            type="button"
-            onClick={handlePrevStep}
-            disabled={currentStep === 1}
-            className={`erp-btn-secondary ${currentStep === 1 ? 'opacity-40 cursor-not-allowed' : ''}`}
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{STRINGS.common.prev}</span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted font-semibold hidden sm:inline">
-              {STRINGS.common.step} {currentStep} {STRINGS.common.of} {totalSteps}
-            </span>
-
-            {currentStep < totalSteps ? (
-              <button
-                type="button"
-                onClick={handleNextStep}
-                className="erp-btn-primary"
-              >
-                <span>{STRINGS.common.next}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleSave()}
-                disabled={saving}
-                className="erp-btn-primary"
-              >
-                <Save className="w-4 h-4" />
-                <span>{saving ? STRINGS.common.saving : STRINGS.awb.finishAndSave}</span>
-              </button>
-            )}
-          </div>
-        </div>
+        <DocumentDetailToolbar
+          onPreview={() => setShowPreviewModal(true)}
+          onPrintPdf={handlePrintPdf}
+          onExportExcel={handleExportExcel}
+          isExportingExcel={isExporting}
+          onDelete={editId ? handleDeleteCurrent : undefined}
+          onSave={() => handleSave()}
+          isSaving={saving}
+          stepNavigation={{
+            currentStep,
+            totalSteps,
+            onPrev: handlePrevStep,
+            onNext: handleNextStep,
+          }}
+        />
       </form>
 
       {/* MODAL DE VISTA PREVIA (IDÉNTICO A BL) */}
@@ -1999,7 +1937,7 @@ export default function AwbCreatePage() {
             style={{ background: 'var(--surface-default)' }}
           >
             {/* MODAL HEADER */}
-            <div className="flex items-center justify-between p-3.5 border-b border-[var(--border-default)] shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 border-b border-[var(--border-default)] shrink-0">
               <div className="flex items-center gap-2">
                 <Plane className="w-5 h-5 text-[#ff6600]" />
                 <h3 className="font-bold text-sm tracking-wide" style={{ color: 'var(--text-primary)' }}>
@@ -2007,6 +1945,22 @@ export default function AwbCreatePage() {
                 </h3>
               </div>
               <div className="flex items-center gap-2">
+                <select
+                  value={selectedCopy}
+                  onChange={(e) => setSelectedCopy(e.target.value)}
+                  className="erp-select text-xs py-1 px-2.5 w-auto max-w-[200px] sm:max-w-[240px] font-semibold truncate"
+                  title={STRINGS.awb.copySelectorTooltip}
+                >
+                  <option value="ORIGINAL 1 (FOR ISSUING CARRIER)">{STRINGS.awb.copyOriginal1}</option>
+                  <option value="ORIGINAL 2 (FOR CONSIGNEE/RECEIVER)">{STRINGS.awb.copyOriginal2}</option>
+                  <option value="ORIGINAL 3 (FOR SHIPPER)">{STRINGS.awb.copyOriginal3}</option>
+                  <option value="ORIGINAL 4 (A DELIVERY RECEIPT)">{STRINGS.awb.copyOriginal4}</option>
+                  <option value="COPY 5 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy5}</option>
+                  <option value="COPY 6 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy6}</option>
+                  <option value="COPY 7 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy7}</option>
+                  <option value="COPY 8 (FOR VARIOUS PROPOUSE)">{STRINGS.awb.copy8}</option>
+                  <option value="all">{STRINGS.awb.copyAll}</option>
+                </select>
                 <button
                   type="button"
                   onClick={handlePrintPdf}

@@ -4,7 +4,6 @@ import {
   Search,
   Shield,
   UserCheck,
-  Edit2,
   Check,
   X,
   RefreshCw,
@@ -17,6 +16,7 @@ import { supabase } from '../lib/supabase';
 import type { UserProfile, Company } from '../types/shipment';
 import { useAuth } from '../context/AuthContext';
 import { PreviewPill } from '../components/common/PreviewPill';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import { STRINGS } from '../constants/strings';
 
 export const UsersPage: React.FC = () => {
@@ -104,6 +104,24 @@ export const UsersPage: React.FC = () => {
       alert(err.message || 'Error al actualizar el nickname');
     } finally {
       setSavingNickname(false);
+    }
+  };
+
+  const handleDeleteUser = async (user: UserProfile) => {
+    if (!confirm(`${STRINGS.users.confirmDelete} ${user.email}?`)) return;
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ status: 'inactive' })
+        .eq('id', user.id);
+
+      if (error) throw error;
+      setUsers((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, status: 'inactive' } : u))
+      );
+    } catch (err: any) {
+      console.error('Error deactivating user:', err);
+      alert(err.message || STRINGS.common.errorSaving);
     }
   };
 
@@ -233,17 +251,16 @@ export const UsersPage: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  <div className="erp-action-group shrink-0">
-                    {!isEditingThis ? (
-                      <button
-                        onClick={() => handleStartEdit(user)}
-                        className="erp-action-btn erp-action-btn-edit"
-                        title={STRINGS.users.editOperatorTooltip}
-                        aria-label={STRINGS.common.edit}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                    ) : (
+                  {!isEditingThis ? (
+                    <ListActionGroup
+                      onEdit={() => handleStartEdit(user)}
+                      editTitle={STRINGS.users.editOperatorTooltip}
+                      onDelete={!isCurrent ? () => handleDeleteUser(user) : undefined}
+                      deleteTitle={STRINGS.users.deleteTooltip}
+                      className="shrink-0"
+                    />
+                  ) : (
+                    <div className="erp-action-group shrink-0">
                       <button
                         onClick={handleCancelEdit}
                         className="erp-action-btn erp-action-btn-delete"
@@ -252,8 +269,8 @@ export const UsersPage: React.FC = () => {
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Nickname (editable) */}
@@ -481,17 +498,15 @@ export const UsersPage: React.FC = () => {
 
                       {/* Acciones */}
                       <td className="erp-td text-right whitespace-nowrap">
-                        <div className="erp-action-group">
-                          {!isEditingThis ? (
-                            <button
-                              onClick={() => handleStartEdit(user)}
-                              className="erp-action-btn erp-action-btn-edit"
-                              title={STRINGS.users.editOperatorTooltip}
-                              aria-label={STRINGS.common.edit}
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
+                        {!isEditingThis ? (
+                          <ListActionGroup
+                            onEdit={() => handleStartEdit(user)}
+                            editTitle={STRINGS.users.editOperatorTooltip}
+                            onDelete={!isCurrent ? () => handleDeleteUser(user) : undefined}
+                            deleteTitle={STRINGS.users.deleteTooltip}
+                          />
+                        ) : (
+                          <div className="erp-action-group">
                             <button
                               onClick={handleCancelEdit}
                               className="erp-action-btn erp-action-btn-delete"
@@ -500,8 +515,8 @@ export const UsersPage: React.FC = () => {
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

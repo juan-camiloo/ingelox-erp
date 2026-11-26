@@ -18,6 +18,7 @@ import { ThirdPartyService } from '../services/commercialService';
 import type { ThirdParty } from '../types/commercial';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { PreviewPill } from '../components/common/PreviewPill';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import { STRINGS } from '../constants/strings';
 
 interface CompanyWithStats extends Company {
@@ -49,8 +50,9 @@ export const ClientsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
 
-  // Modal crear empresa
+  // Modal crear / editar empresa
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
   const [newName, setNewName] = useState('');
   const [selectedThirdPartyId, setSelectedThirdPartyId] = useState('');
   const [savingCompany, setSavingCompany] = useState(false);
@@ -140,28 +142,65 @@ export const ClientsPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  const handleCreateCompany = async (e: React.FormEvent) => {
+  const handleOpenCreateCompany = () => {
+    setEditingCompany(null);
+    setNewName('');
+    setSelectedThirdPartyId('');
+    setModalError(null);
+    setShowCreateModal(true);
+  };
+
+  const handleOpenEditCompany = (comp: CompanyWithStats) => {
+    setEditingCompany(comp);
+    setNewName(comp.name || '');
+    setSelectedThirdPartyId('');
+    setModalError(null);
+    setShowCreateModal(true);
+  };
+
+  const handleSaveCompany = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
     setSavingCompany(true);
     setModalError(null);
 
     try {
-      const { error } = await supabase.from('companies').insert({
-        name: newName.trim().toUpperCase(),
-      });
-
-      if (error) throw error;
+      const normalizedName = newName.trim().toUpperCase();
+      if (editingCompany) {
+        const { error } = await supabase
+          .from('companies')
+          .update({ name: normalizedName })
+          .eq('id', editingCompany.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('companies').insert({
+          name: normalizedName,
+        });
+        if (error) throw error;
+      }
 
       setShowCreateModal(false);
+      setEditingCompany(null);
       setNewName('');
       setSelectedThirdPartyId('');
       await fetchCompanies();
     } catch (err: any) {
-      console.error('Error creating company:', err);
-      setModalError(err.message || 'Error al registrar la empresa');
+      console.error('Error saving company:', err);
+      setModalError(err.message || STRINGS.common.errorSaving);
     } finally {
       setSavingCompany(false);
+    }
+  };
+
+  const handleDeleteCompany = async (comp: CompanyWithStats) => {
+    if (!confirm(`${STRINGS.clients.confirmDelete} ${comp.name}?`)) return;
+    try {
+      const { error } = await supabase.from('companies').delete().eq('id', comp.id);
+      if (error) throw error;
+      await fetchCompanies();
+    } catch (err: any) {
+      console.error('Error deleting company:', err);
+      alert(err.message || STRINGS.common.errorSaving);
     }
   };
 
@@ -191,7 +230,7 @@ export const ClientsPage: React.FC = () => {
             <span>{STRINGS.common.refresh}</span>
           </button>
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={handleOpenCreateCompany}
             className="erp-btn-primary flex-1 sm:flex-initial"
           >
             <Plus className="w-4 h-4" />
@@ -309,6 +348,18 @@ export const ClientsPage: React.FC = () => {
                   />
                 </div>
               </div>
+
+              <div
+                className="flex items-center justify-end pt-3 mt-3"
+                style={{ borderTop: '1px solid var(--border-subtle)' }}
+              >
+                <ListActionGroup
+                  onEdit={() => handleOpenEditCompany(comp)}
+                  editTitle={STRINGS.clients.editTooltip}
+                  onDelete={() => handleDeleteCompany(comp)}
+                  deleteTitle={STRINGS.clients.deleteTooltip}
+                />
+              </div>
             </div>
           ))}
         </div>
@@ -324,7 +375,7 @@ export const ClientsPage: React.FC = () => {
             <div className="erp-modal-header">
               <h3 className="erp-page-title text-base flex items-center gap-2">
                 <Building2 className="w-5 h-5 shrink-0" style={{ color: 'var(--brand-orange)' }} />
-                {STRINGS.clients.registerModalTitle}
+                {editingCompany ? STRINGS.clients.editModalTitle : STRINGS.clients.registerModalTitle}
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
@@ -335,7 +386,7 @@ export const ClientsPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateCompany} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <form onSubmit={handleSaveCompany} className="flex-1 flex flex-col min-h-0 overflow-hidden">
               <div className="erp-modal-body space-y-3.5">
                 {modalError && (
                   <div className="erp-badge-danger w-full p-3 rounded-xl justify-start text-xs">
@@ -403,7 +454,7 @@ export const ClientsPage: React.FC = () => {
                   disabled={savingCompany}
                   className="erp-btn-primary"
                 >
-                  {savingCompany ? STRINGS.common.saving : STRINGS.clients.createCompanyBtn}
+                  {savingCompany ? STRINGS.common.saving : editingCompany ? STRINGS.clients.editCompanyBtn : STRINGS.clients.createCompanyBtn}
                 </button>
               </div>
             </form>

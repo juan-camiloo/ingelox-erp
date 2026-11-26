@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Save,
-  Printer,
-  Eye,
   Plus,
   Trash2,
   ArrowLeft,
-  FileSpreadsheet,
+  FileText,
   DollarSign,
   TrendingUp,
 } from 'lucide-react';
@@ -18,16 +15,19 @@ import {
   BillingConceptService,
 } from '../services/commercialService';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
+import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildQuotationHtml } from '../templates/quotationPdfTemplate';
 import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
 import { STRINGS } from '../constants/strings';
 import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
+import DocumentDetailToolbar from '../components/common/DocumentDetailToolbar';
 
 export const QuotationCreatePage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get('id');
   const { printHtml, previewHtml } = usePdfGenerator();
+  const { exportQuotationToExcel, isExporting } = useExcelGenerator();
 
   const [quotationId, setQuotationId] = useState(() => editId || `quote-${Date.now()}`);
   const [isEditing, setIsEditing] = useState(Boolean(editId));
@@ -427,10 +427,17 @@ export const QuotationCreatePage: React.FC = () => {
     printHtml(html, { title: `Cotización ${consecutivo}` });
   };
 
+  const handleDeleteCurrent = async () => {
+    if (!isEditing) return;
+    if (!confirm(`${STRINGS.quotations.deleteTooltip} ${consecutivo}?`)) return;
+    await QuotationService.deleteQuotation(quotationId);
+    navigate('/quotations');
+  };
+
   return (
-    <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto pb-16">
+    <div className="space-y-5 sm:space-y-6 max-w-5xl mx-auto">
       {/* HEADER */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <button
             onClick={() => navigate('/quotations')}
@@ -446,38 +453,15 @@ export const QuotationCreatePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-          <button
-            type="button"
-            onClick={handleGenerateInstruction}
-            className="erp-btn-secondary p-2 sm:px-4 sm:py-2"
-            title={STRINGS.quotationCreate.generateInstructionTooltip}
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
-            <span className="hidden md:inline">{STRINGS.common.generateInstruction}</span>
-          </button>
-          <button onClick={handlePreviewPdf} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.view}>
-            <Eye className="w-4 h-4" />
-            <span className="hidden md:inline">{STRINGS.common.view}</span>
-          </button>
-          <button onClick={handlePrintPdf} className="erp-btn-secondary p-2 sm:px-4 sm:py-2" title={STRINGS.common.printPdf}>
-            <Printer className="w-4 h-4" />
-            <span className="hidden md:inline">{STRINGS.common.printPdf}</span>
-          </button>
-          <button onClick={handleSave} disabled={saving} className="erp-btn-primary px-3 sm:px-4 py-2">
-            <Save className="w-4 h-4" />
-            <span>{saving ? STRINGS.common.saving : isEditing ? STRINGS.common.save : STRINGS.common.save}</span>
-          </button>
-        </div>
+        <DraftNoticeBanner
+          draftNotice={draftRestored ? STRINGS.quotationCreate.draftRestoredMsg : null}
+          onDiscard={() => {
+            clearFormDraft('quotation_create');
+            setDraftRestored(false);
+          }}
+          className="lg:w-auto shrink-0"
+        />
       </div>
-
-      <DraftNoticeBanner
-        draftNotice={draftRestored ? STRINGS.quotationCreate.draftRestoredMsg : null}
-        onDiscard={() => {
-          clearFormDraft('quotation_create');
-          setDraftRestored(false);
-        }}
-      />
 
       {/* 1. FORMULARIO ENCABEZADO */}
       <div className="erp-card space-y-4">
@@ -1036,6 +1020,24 @@ export const QuotationCreatePage: React.FC = () => {
           className="erp-textarea font-mono uppercase"
         />
       </div>
+
+      <DocumentDetailToolbar
+        onPreview={handlePreviewPdf}
+        onPrintPdf={handlePrintPdf}
+        onExportExcel={() => exportQuotationToExcel(currentQuotationObject)}
+        isExportingExcel={isExporting}
+        onDelete={isEditing ? handleDeleteCurrent : undefined}
+        onSave={handleSave}
+        isSaving={saving}
+        extraActions={[
+          {
+            label: STRINGS.common.generateInstruction,
+            icon: FileText,
+            onClick: handleGenerateInstruction,
+            title: STRINGS.quotationCreate.generateInstructionTooltip,
+          },
+        ]}
+      />
     </div>
   );
 };

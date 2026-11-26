@@ -3,17 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
-  Printer,
-  Eye,
-  Edit2,
-  Trash2,
-  FileSpreadsheet,
 } from 'lucide-react';
 import type { Quotation } from '../types/commercial';
 import { QuotationService } from '../services/commercialService';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { buildQuotationHtml } from '../templates/quotationPdfTemplate';
 import { MarqueeText } from '../components/common/MarqueeText';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import { STRINGS } from '../constants/strings';
 
 export const QuotationsPage: React.FC = () => {
@@ -22,7 +18,7 @@ export const QuotationsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const navigate = useNavigate();
-  const { printHtml, previewHtml } = usePdfGenerator();
+  const { printHtml } = usePdfGenerator();
 
   const loadQuotations = async () => {
     setLoading(true);
@@ -48,11 +44,6 @@ export const QuotationsPage: React.FC = () => {
   const handlePrint = (q: Quotation) => {
     const html = buildQuotationHtml(q);
     printHtml(html, { title: `Cotización ${q.consecutivo} — INGELOX` });
-  };
-
-  const handlePreview = (q: Quotation) => {
-    const html = buildQuotationHtml(q);
-    previewHtml(html, `Cotización ${q.consecutivo} — INGELOX`);
   };
 
   const handleChangeStatus = async (q: Quotation, nextStatus: Quotation['estado']) => {
@@ -155,7 +146,25 @@ export const QuotationsPage: React.FC = () => {
                   <select
                     value={quote.estado}
                     onChange={(e) => handleChangeStatus(quote, e.target.value as any)}
-                    className="erp-select text-[11px] py-1 px-2 font-bold w-auto"
+                    className="erp-select text-[11px] py-1 px-2.5 w-auto font-medium cursor-pointer shrink-0"
+                    style={{
+                      borderColor:
+                        quote.estado === 'aprobada'
+                          ? 'rgba(16, 185, 129, 0.4)'
+                          : quote.estado === 'rechazada'
+                          ? 'rgba(239, 68, 68, 0.4)'
+                          : quote.estado === 'enviada'
+                          ? 'rgba(56, 189, 248, 0.4)'
+                          : 'rgba(249, 115, 22, 0.4)',
+                      color:
+                        quote.estado === 'aprobada'
+                          ? '#10b981'
+                          : quote.estado === 'rechazada'
+                          ? '#ef4444'
+                          : quote.estado === 'enviada'
+                          ? '#38bdf8'
+                          : '#f97316',
+                    }}
                   >
                     <option value="borrador">{STRINGS.common.statusDraft}</option>
                     <option value="enviada">{STRINGS.quotationCreate.statusSent}</option>
@@ -205,48 +214,14 @@ export const QuotationsPage: React.FC = () => {
                 <div className="text-[10px] text-muted truncate">
                   {STRINGS.quotations.advisorPrefix} {quote.vendedor || '--'}
                 </div>
-                <div className="erp-action-group">
-                  <button
-                    onClick={() => handlePreview(quote)}
-                    title={STRINGS.common.preview}
-                    className="erp-action-btn erp-action-btn-view"
-                    aria-label={STRINGS.common.preview}
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handlePrint(quote)}
-                    title={STRINGS.common.exportPdf}
-                    className="erp-action-btn erp-action-btn-print"
-                    aria-label={STRINGS.common.printPdf}
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => navigate(`/instructions/new?quotationId=${quote.id}`)}
-                    title={STRINGS.common.generateInstruction}
-                    className="erp-action-btn erp-action-btn-excel"
-                    aria-label={STRINGS.common.generateInstruction}
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => navigate(`/quotations/new?id=${quote.id}`)}
-                    title={STRINGS.quotations.editTooltip}
-                    className="erp-action-btn erp-action-btn-edit"
-                    aria-label={STRINGS.common.edit}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(quote)}
-                    title={STRINGS.quotations.deleteTooltip}
-                    className="erp-action-btn erp-action-btn-delete"
-                    aria-label={STRINGS.common.delete}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ListActionGroup
+                  onEdit={() => navigate(`/quotations/new?id=${quote.id}`)}
+                  editTitle={STRINGS.quotations.editTooltip}
+                  onPdf={() => handlePrint(quote)}
+                  pdfTitle={STRINGS.common.exportPdf}
+                  onDelete={() => handleDelete(quote)}
+                  deleteTitle={STRINGS.quotations.deleteTooltip}
+                />
               </div>
             </div>
           ))
@@ -347,16 +322,25 @@ export const QuotationsPage: React.FC = () => {
                     <select
                       value={quote.estado}
                       onChange={(e) => handleChangeStatus(quote, e.target.value as any)}
-                      className={`text-[10px] font-bold uppercase rounded-lg px-2 py-1 cursor-pointer transition-colors border-0 shrink-0 whitespace-nowrap ${
-                        quote.estado === 'aprobada'
-                          ? 'erp-badge-emerald'
-                          : quote.estado === 'rechazada'
-                          ? 'erp-badge-danger'
-                          : quote.estado === 'borrador'
-                          ? 'erp-badge-slate'
-                          : 'erp-badge-orange'
-                      }`}
-                      style={{ background: 'var(--surface-raised)' }}
+                      className="erp-select text-[11px] py-1 px-2.5 w-auto font-medium cursor-pointer shrink-0"
+                      style={{
+                        borderColor:
+                          quote.estado === 'aprobada'
+                            ? 'rgba(16, 185, 129, 0.4)'
+                            : quote.estado === 'rechazada'
+                            ? 'rgba(239, 68, 68, 0.4)'
+                            : quote.estado === 'enviada'
+                            ? 'rgba(56, 189, 248, 0.4)'
+                            : 'rgba(249, 115, 22, 0.4)',
+                        color:
+                          quote.estado === 'aprobada'
+                            ? '#10b981'
+                            : quote.estado === 'rechazada'
+                            ? '#ef4444'
+                            : quote.estado === 'enviada'
+                            ? '#38bdf8'
+                            : '#f97316',
+                      }}
                     >
                       <option value="borrador">{STRINGS.common.statusDraft}</option>
                       <option value="enviada">{STRINGS.quotationCreate.statusSent}</option>
@@ -365,48 +349,14 @@ export const QuotationsPage: React.FC = () => {
                     </select>
                   </td>
                   <td className="erp-td text-right whitespace-nowrap">
-                    <div className="erp-action-group">
-                      <button
-                        onClick={() => handlePreview(quote)}
-                        title={STRINGS.quotations.previewModalTooltip}
-                        className="erp-action-btn erp-action-btn-view"
-                        aria-label={STRINGS.common.preview}
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => navigate(`/quotations/new?id=${quote.id}`)}
-                        title={STRINGS.quotations.editTooltip}
-                        className="erp-action-btn erp-action-btn-edit"
-                        aria-label={STRINGS.quotations.editTooltip}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handlePrint(quote)}
-                        title={STRINGS.common.exportPdf}
-                        className="erp-action-btn erp-action-btn-print"
-                        aria-label={STRINGS.common.printPdf}
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => navigate(`/instructions/new?quotationId=${quote.id}`)}
-                        title={STRINGS.common.generateInstruction}
-                        className="erp-action-btn erp-action-btn-excel"
-                        aria-label={STRINGS.common.generateInstruction}
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(quote)}
-                        title={STRINGS.quotations.deleteTooltip}
-                        className="erp-action-btn erp-action-btn-delete"
-                        aria-label={STRINGS.common.delete}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <ListActionGroup
+                      onEdit={() => navigate(`/quotations/new?id=${quote.id}`)}
+                      editTitle={STRINGS.quotations.editTooltip}
+                      onPdf={() => handlePrint(quote)}
+                      pdfTitle={STRINGS.common.exportPdf}
+                      onDelete={() => handleDelete(quote)}
+                      deleteTitle={STRINGS.quotations.deleteTooltip}
+                    />
                   </td>
                 </tr>
               ))

@@ -128,3 +128,23 @@ Ningún agente o sesión de Antigravity tiene permitido entregar interfaces que 
 * **Vistas de Lista / Datos:**
   - En móviles (`< md`), la información densa debe presentarse mediante tarjetas compactas (cards) con métricas clave y badges semánticos en lugar de tablas comprimidas ilegibles.
 
+---
+
+## 7. Estándar Canónico de Acciones en Listas y Vistas de Detalle
+
+Todo módulo del ERP DEBE respetar la separación estricta entre acciones de lista y acciones de detalle/edición utilizando los componentes reutilizables oficiales:
+
+### 1. Listas y Tarjetas (Máximo 3 Acciones):
+* Toda fila de tabla (`>= md`) y tarjeta móvil (`< md`) DEBE usar el componente [`ListActionGroup`](file:///c:/Users/usuario/ingelox_erp/src/components/common/ListActionGroup.tsx).
+* Solo se permiten un máximo de **3 acciones**:
+  1. **Editar** (`onEdit`): abre el editor o detalle de la entidad.
+  2. **Generar PDF** (`onPdf`) — o acción secundaria equivalente (`secondaryAction`, ej: Actualización Rápida en Control de Tráfico), o bien omitida si la entidad no genera PDF/acción secundaria (ej: Terceros, Conceptos, Empresas en Tracking, Usuarios).
+  3. **Eliminar** (`onDelete`): elimina o desactiva lógicamente el registro tras confirmación explícita.
+* **Prohibido** colocar botones de *Vista Previa*, *Exportar Excel* o *Generar otro documento* dentro de las filas/tarjetas de lista.
+
+### 2. Vistas de Detalle / Edición de Documentos:
+* Todo formulario/detalle de documento editable DEBE usar el componente [`DocumentDetailToolbar`](file:///c:/Users/usuario/ingelox_erp/src/components/common/DocumentDetailToolbar.tsx).
+* Debe mostrar en orden coherente: selectores/flujo específicos (como `children`), **Vista Previa** (`onPreview`), **Generar PDF** (`onPrintPdf`), **Exportar en Excel** (`onExportExcel` en todo documento editable), **Eliminar** (`onDelete`, opcional cuando se edita un registro existente) y **Guardar** (`onSave`).
+* Las guías de transporte (`AwbListPage` / `BlListPage` y `WaybillCard`) DEBEN presentar exactamente la misma estructura de columnas y métricas normalizadas (Número/Sub-badge, DO, Transportador y Ruta, Exportador/Consignatario, Peso/Volumen, Flete/Tarifa y Estado).
+
+

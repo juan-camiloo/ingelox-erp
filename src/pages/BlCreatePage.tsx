@@ -3,11 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Anchor,
   ArrowLeft,
-  ArrowRight,
-  Save,
   Printer,
-  Eye,
-  Download,
   Plus,
   Trash2,
   Copy,
@@ -26,16 +22,18 @@ import type {
 } from '../types/bl';
 import type { ThirdParty } from '../types/commercial';
 import type { Shipment } from '../types/shipment';
-import { BlService, downloadBlHtmlFile } from '../services/blService';
+import { BlService } from '../services/blService';
 import { ThirdPartyService } from '../services/commercialService';
 import { supabase } from '../lib/supabase';
 import { DraftStorage } from '../lib/draftStorage';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
+import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildBlHtml } from '../templates/blPdfTemplate';
 import { STRINGS } from '../constants/strings';
 import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 import FormStepper from '../components/common/FormStepper';
 import TrafficPrefillCard from '../components/common/TrafficPrefillCard';
+import DocumentDetailToolbar from '../components/common/DocumentDetailToolbar';
 
 const FREIGHT_PAYMENT_OPTIONS: FreightPayment[] = ['PREPAID', 'COLLECT'];
 const RELEASE_TYPE_OPTIONS: BlReleaseType[] = [
@@ -77,6 +75,7 @@ export default function BlCreatePage() {
   const shipmentId = searchParams.get('shipmentId');
 
   const { printHtml } = usePdfGenerator();
+  const { exportBlToExcel, isExporting } = useExcelGenerator();
 
   // Loading & Feedback
   const [loading, setLoading] = useState(false);
@@ -774,9 +773,12 @@ export default function BlCreatePage() {
     printHtml(html, { title: `HBL_${blNumber || 'draft'}`, orientation: 'landscape' });
   };
 
-  // Descargar archivo HTML
-  const handleDownloadHtml = () => {
-    downloadBlHtmlFile(currentBlObject);
+  // Eliminar BL actual
+  const handleDeleteCurrent = async () => {
+    if (!targetId) return;
+    if (!confirm(STRINGS.bl.confirmDelete)) return;
+    await BlService.deleteBl(targetId);
+    navigate('/bl');
   };
 
   // Vista Previa Modal
@@ -795,9 +797,9 @@ export default function BlCreatePage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* ─────────────────────────────────────────────────────────────────────────────
-          ENCABEZADO DE PÁGINA CON ACCIONES (IDÉNTICO A AWB)
+          ENCABEZADO DE PÁGINA (IDÉNTICO A AWB)
          ───────────────────────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <button
             type="button"
@@ -826,88 +828,14 @@ export default function BlCreatePage() {
           </div>
         </div>
 
-        {/* Action Buttons Toolbar */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-          {/* Status selector */}
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value as BlStatus)}
-            className="erp-select text-xs py-1.5 px-2 sm:px-3 w-auto font-bold shrink-0"
-          >
-            {STATUS_OPTIONS.map((st) => (
-              <option key={st} value={st}>
-                {st === 'borrador'
-                  ? STRINGS.common.statusDraft
-                  : st === 'emitido'
-                  ? STRINGS.bl.statusIssued
-                  : STRINGS.bl.statusVoided}
-              </option>
-            ))}
-          </select>
-
-          {/* Vista Previa */}
-          <button
-            type="button"
-            onClick={() => setShowPreviewModal(true)}
-            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
-            title={STRINGS.common.preview}
-          >
-            <Eye className="w-3.5 h-3.5 text-sky-500" />
-            <span className="hidden md:inline">{STRINGS.common.preview}</span>
-          </button>
-
-          {/* Descargar HTML */}
-          <button
-            type="button"
-            onClick={handleDownloadHtml}
-            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
-            title={STRINGS.blCreate.btnDownloadHtml}
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden md:inline">{STRINGS.blCreate.btnDownloadHtmlShort}</span>
-          </button>
-
-          {/* Imprimir PDF */}
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="erp-btn-secondary text-xs p-2 sm:px-3 sm:py-2"
-            title={STRINGS.common.printPdf}
-          >
-            <Printer className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="hidden md:inline">{STRINGS.common.printPdf}</span>
-          </button>
-
-          {/* Guardar directo */}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSave()}
-            className="erp-btn-primary text-xs px-3 sm:px-4 py-2"
-            title={STRINGS.blCreate.btnSave}
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? STRINGS.common.saving : STRINGS.common.save}</span>
-          </button>
-        </div>
+        {/* DRAFT ALERT / AUTO-SAVE INDICATOR */}
+        <DraftNoticeBanner
+          lastSavedAt={lastSavedDraft}
+          draftNotice={draftNotice}
+          onDiscard={handleDiscardDraft}
+          className="lg:w-auto shrink-0"
+        />
       </div>
-
-      {/* ─────────────────────────────────────────────────────────────────────────────
-          DRAFT ALERT / AUTO-SAVE & TRÁFICO INDICATOR (IDÉNTICO A AWB)
-         ───────────────────────────────────────────────────────────────────────────── */}
-      <DraftNoticeBanner
-        lastSavedAt={lastSavedDraft}
-        draftNotice={draftNotice}
-        onDiscard={handleDiscardDraft}
-      />
-
-      {/* SELECTOR DE OPERACIÓN PARA AUTOCOMPLETAR EL HOUSE B/L */}
-      <TrafficPrefillCard
-        shipments={availableShipments}
-        selectedDo={doNumber}
-        onSelectShipment={handleApplyShipment}
-        defaultCarrierText={STRINGS.common.transportMaritime}
-      />
 
       {/* FEEDBACK ALERT */}
       {feedback && (
@@ -958,6 +886,14 @@ export default function BlCreatePage() {
                 </p>
               </div>
             </div>
+
+            {/* SELECTOR DE OPERACIÓN PARA AUTOCOMPLETAR EL HOUSE B/L */}
+            <TrafficPrefillCard
+              shipments={availableShipments}
+              selectedDo={doNumber}
+              onSelectShipment={handleApplyShipment}
+              defaultCarrierText={STRINGS.common.transportMaritime}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {/* TIPO DE OPERACIÓN */}
@@ -1927,46 +1863,23 @@ export default function BlCreatePage() {
       )}
 
       {/* ─────────────────────────────────────────────────────────────────────────────
-          STEPPER NAVIGATION BUTTONS (ANTERIOR / SIGUIENTE / FINALIZAR) (IDÉNTICO A AWB)
+          BARRA INFERIOR FLOTANTE DE ACCIONES Y NAVEGACIÓN DE PASOS (IDÉNTICA A AWB)
          ───────────────────────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-        <button
-          type="button"
-          onClick={handlePrevStep}
-          disabled={currentStep === 1}
-          className={`erp-btn-secondary ${currentStep === 1 ? 'opacity-40 cursor-not-allowed' : ''}`}
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>{STRINGS.common.prev}</span>
-        </button>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted font-semibold hidden sm:inline">
-            {STRINGS.common.step} {currentStep} {STRINGS.common.of} {totalSteps}
-          </span>
-
-          {currentStep < totalSteps ? (
-            <button
-              type="button"
-              onClick={handleNextStep}
-              className="erp-btn-primary"
-            >
-              <span>{STRINGS.common.next}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleSave()}
-              disabled={saving}
-              className="erp-btn-primary"
-            >
-              <Save className="w-4 h-4" />
-              <span>{saving ? STRINGS.common.saving : STRINGS.blCreate.finishAndSave}</span>
-            </button>
-          )}
-        </div>
-      </div>
+      <DocumentDetailToolbar
+        onPreview={() => setShowPreviewModal(true)}
+        onPrintPdf={handlePrintPdf}
+        onExportExcel={() => exportBlToExcel(currentBlObject)}
+        isExportingExcel={isExporting}
+        onDelete={isEditMode && targetId ? handleDeleteCurrent : undefined}
+        onSave={() => handleSave()}
+        isSaving={saving}
+        stepNavigation={{
+          currentStep,
+          totalSteps,
+          onPrev: handlePrevStep,
+          onNext: handleNextStep,
+        }}
+      />
 
       {/* ─────────────────────────────────────────────────────────────────────────────
           MODAL DE VISTA PREVIA DEL HOUSE B/L (RENDERIZADO EXACTO)

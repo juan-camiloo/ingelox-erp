@@ -10,7 +10,6 @@ import {
   Search,
   RefreshCw,
   Plus,
-  Eye,
   Layers,
   MessageSquarePlus,
   X
@@ -23,6 +22,7 @@ import {
   inferShipmentOperationType
 } from '../types/shipment';
 import { MarqueeText } from '../components/common/MarqueeText';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import {
   formatDateDisplay,
   isEtaOverdue,
@@ -157,6 +157,26 @@ export const OperationsPage: React.FC = () => {
       setUpdateError(err.message || 'Error al guardar la actualización');
     } finally {
       setSavingUpdate(false);
+    }
+  };
+
+  const handleDeleteShipment = async (shipment: Shipment) => {
+    if (!confirm(`${STRINGS.operations.confirmDelete} ${shipment.do_number}?`)) return;
+    try {
+      const { error } = await supabase
+        .from('shipments')
+        .update({
+          status: 'inactive',
+          updated_at: new Date().toISOString(),
+          updated_by: profile?.id,
+        })
+        .eq('id', shipment.id);
+
+      if (error) throw error;
+      await fetchShipments();
+    } catch (err: any) {
+      console.error('Error eliminando operación:', err);
+      alert(err.message || STRINGS.common.errorSaving);
     }
   };
 
@@ -525,41 +545,20 @@ export const OperationsPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* Action buttons */}
+                {/* Action buttons (Máximo 3 acciones canónicas) */}
                 <div className="flex items-center justify-end gap-2 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }} onClick={(e) => e.stopPropagation()}>
-                  {shipment.shipment_type === 'air' ? (
-                    <button
-                      onClick={() => navigate(`/awb/new?shipmentId=${shipment.id}`)}
-                      title={STRINGS.common.generateAwb}
-                      className="erp-btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
-                    >
-                      <Plane className="w-3.5 h-3.5 text-[#ff6600]" />
-                      <span>{STRINGS.navigation.awb}</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => navigate(`/bl/new?shipmentId=${shipment.id}`)}
-                      title={STRINGS.common.generateBl}
-                      className="erp-btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
-                    >
-                      <Ship className="w-3.5 h-3.5 text-blue-400" />
-                      <span>{STRINGS.navigation.bl}</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => handleOpenQuickUpdate(shipment)}
-                    className="erp-btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
-                  >
-                    <MessageSquarePlus className="w-3.5 h-3.5" style={{ color: 'var(--brand-orange)' }} />
-                    <span>{STRINGS.operations.quickUpdateTitle}</span>
-                  </button>
-                  <button
-                    onClick={() => navigate(`/shipments/${shipment.id}`)}
-                    className="erp-btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{STRINGS.common.view}</span>
-                  </button>
+                  <ListActionGroup
+                    onEdit={() => navigate(`/shipments/${shipment.id}`)}
+                    editTitle={STRINGS.operations.viewDetailsTooltip}
+                    secondaryAction={{
+                      onClick: () => handleOpenQuickUpdate(shipment),
+                      icon: MessageSquarePlus,
+                      title: STRINGS.operations.quickUpdateTitle,
+                      className: 'erp-action-btn-print',
+                    }}
+                    onDelete={() => handleDeleteShipment(shipment)}
+                    deleteTitle={STRINGS.operations.deleteTooltip}
+                  />
                 </div>
               </div>
             );
@@ -732,43 +731,18 @@ export const OperationsPage: React.FC = () => {
 
                       {/* Acciones */}
                       <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="erp-action-group">
-                          {shipment.shipment_type === 'air' ? (
-                            <button
-                              onClick={() => navigate(`/awb/new?shipmentId=${shipment.id}`)}
-                              title={STRINGS.common.generateAwb}
-                              className="erp-action-btn erp-action-btn-flow"
-                              aria-label={STRINGS.common.generateAwb}
-                            >
-                              <Plane className="w-3.5 h-3.5 text-[#ff6600]" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => navigate(`/bl/new?shipmentId=${shipment.id}`)}
-                              title={STRINGS.common.generateBl}
-                              className="erp-action-btn erp-action-btn-flow"
-                              aria-label={STRINGS.common.generateBl}
-                            >
-                              <Ship className="w-3.5 h-3.5 text-blue-400" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => navigate(`/shipments/${shipment.id}`)}
-                            title={STRINGS.operations.viewDetailsTooltip}
-                            className="erp-action-btn erp-action-btn-view"
-                            aria-label={STRINGS.common.viewDetails}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleOpenQuickUpdate(shipment)}
-                            title={STRINGS.operations.quickUpdateTooltip}
-                            className="erp-action-btn erp-action-btn-edit"
-                            aria-label={STRINGS.common.quickUpdateAria}
-                          >
-                            <MessageSquarePlus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <ListActionGroup
+                          onEdit={() => navigate(`/shipments/${shipment.id}`)}
+                          editTitle={STRINGS.operations.viewDetailsTooltip}
+                          secondaryAction={{
+                            onClick: () => handleOpenQuickUpdate(shipment),
+                            icon: MessageSquarePlus,
+                            title: STRINGS.operations.quickUpdateTooltip,
+                            className: 'erp-action-btn-print',
+                          }}
+                          onDelete={() => handleDeleteShipment(shipment)}
+                          deleteTitle={STRINGS.operations.deleteTooltip}
+                        />
                       </td>
                     </tr>
                   );

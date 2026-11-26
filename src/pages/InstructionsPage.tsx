@@ -1,21 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  FileSpreadsheet,
   Plus,
   Search,
-  Printer,
-  Eye,
-  Edit2,
-  Trash2,
-  Truck,
 } from 'lucide-react';
 import type { ShippingInstruction } from '../types/commercial';
 import { ShippingInstructionService } from '../services/commercialService';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
-import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildInstructionHtml } from '../templates/instructionPdfTemplate';
 import { MarqueeText } from '../components/common/MarqueeText';
+import { ListActionGroup } from '../components/common/ListActionGroup';
 import { STRINGS } from '../constants/strings';
 
 export const InstructionsPage: React.FC = () => {
@@ -25,8 +19,7 @@ export const InstructionsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const navigate = useNavigate();
 
-  const { printHtml, previewHtml } = usePdfGenerator();
-  const { exportInstructionToExcel, isExporting } = useExcelGenerator();
+  const { printHtml } = usePdfGenerator();
 
   const loadInstructions = async () => {
     setLoading(true);
@@ -55,15 +48,6 @@ export const InstructionsPage: React.FC = () => {
       title: `Instrucción de Embarque ${inst.do_number} — INGELOX`,
       orientation: 'landscape',
     });
-  };
-
-  const handlePreviewPdf = (inst: ShippingInstruction) => {
-    const html = buildInstructionHtml(inst, inst.concepts);
-    previewHtml(html, `Instrucción de Embarque ${inst.do_number} — INGELOX`);
-  };
-
-  const handleExportExcel = async (inst: ShippingInstruction) => {
-    await exportInstructionToExcel(inst, inst.concepts);
   };
 
   const handleChangeStatus = async (inst: ShippingInstruction, nextStatus: 'borrador' | 'finalizada') => {
@@ -159,7 +143,11 @@ export const InstructionsPage: React.FC = () => {
                   <select
                     value={inst.estado}
                     onChange={(e) => handleChangeStatus(inst, e.target.value as 'borrador' | 'finalizada')}
-                    className="erp-select text-[11px] py-1 px-2 font-bold w-auto"
+                    className="erp-select text-[11px] py-1 px-2.5 w-auto font-medium cursor-pointer shrink-0"
+                    style={{
+                      borderColor: inst.estado === 'finalizada' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(249, 115, 22, 0.4)',
+                      color: inst.estado === 'finalizada' ? '#10b981' : '#f97316',
+                    }}
                   >
                     <option value="borrador">{STRINGS.common.statusDraft}</option>
                     <option value="finalizada">{STRINGS.instructionCreate.statusFinished}</option>
@@ -204,57 +192,14 @@ export const InstructionsPage: React.FC = () => {
                 <div className="text-[10px] text-muted truncate">
                   {STRINGS.instructions.offerPrefix} {inst.oferta || '--'}
                 </div>
-                <div className="erp-action-group">
-                  <button
-                    onClick={() => handlePreviewPdf(inst)}
-                    title={STRINGS.instructions.previewTooltip}
-                    className="erp-action-btn erp-action-btn-view"
-                    aria-label={STRINGS.instructions.previewTooltip}
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handlePrintPdf(inst)}
-                    title={STRINGS.common.printPdf}
-                    className="erp-action-btn erp-action-btn-print"
-                    aria-label={STRINGS.common.printPdf}
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleExportExcel(inst)}
-                    disabled={isExporting}
-                    title={STRINGS.common.exportExcel}
-                    className="erp-action-btn erp-action-btn-excel"
-                    aria-label={STRINGS.common.exportExcel}
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => navigate(`/shipments/new?instructionId=${inst.id}`)}
-                    title={STRINGS.common.generateShipment}
-                    className="erp-action-btn erp-action-btn-flow"
-                    aria-label={STRINGS.common.generateShipment}
-                  >
-                    <Truck className="w-3.5 h-3.5 text-[#ff6600]" />
-                  </button>
-                  <button
-                    onClick={() => navigate(`/instructions/new?id=${inst.id}`)}
-                    title={STRINGS.instructions.editTooltip}
-                    className="erp-action-btn erp-action-btn-edit"
-                    aria-label={STRINGS.common.edit}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(inst)}
-                    title={STRINGS.instructions.deleteTooltip}
-                    className="erp-action-btn erp-action-btn-delete"
-                    aria-label={STRINGS.common.delete}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ListActionGroup
+                  onEdit={() => navigate(`/instructions/new?id=${inst.id}`)}
+                  editTitle={STRINGS.instructions.editTooltip}
+                  onPdf={() => handlePrintPdf(inst)}
+                  pdfTitle={STRINGS.common.printPdf}
+                  onDelete={() => handleDelete(inst)}
+                  deleteTitle={STRINGS.instructions.deleteTooltip}
+                />
               </div>
             </div>
           ))
@@ -335,57 +280,14 @@ export const InstructionsPage: React.FC = () => {
                     </select>
                   </td>
                   <td className="erp-td text-right whitespace-nowrap">
-                    <div className="erp-action-group">
-                      <button
-                        onClick={() => handlePreviewPdf(inst)}
-                        title={STRINGS.instructions.previewTooltip}
-                        className="erp-action-btn erp-action-btn-view"
-                        aria-label={STRINGS.instructions.previewTooltip}
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => navigate(`/instructions/new?id=${inst.id}`)}
-                        title={STRINGS.instructions.editTooltip}
-                        className="erp-action-btn erp-action-btn-edit"
-                        aria-label={STRINGS.instructions.editTooltip}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handlePrintPdf(inst)}
-                        title={STRINGS.common.printPdf}
-                        className="erp-action-btn erp-action-btn-print"
-                        aria-label={STRINGS.common.printPdf}
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleExportExcel(inst)}
-                        disabled={isExporting}
-                        title={STRINGS.common.exportExcel}
-                        className="erp-action-btn erp-action-btn-excel"
-                        aria-label={STRINGS.common.exportExcel}
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => navigate(`/shipments/new?instructionId=${inst.id}`)}
-                        title={STRINGS.common.generateShipment}
-                        className="erp-action-btn erp-action-btn-flow"
-                        aria-label={STRINGS.common.generateShipment}
-                      >
-                        <Truck className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(inst)}
-                        title={STRINGS.instructions.deleteTooltip}
-                        className="erp-action-btn erp-action-btn-delete"
-                        aria-label={STRINGS.common.delete}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <ListActionGroup
+                      onEdit={() => navigate(`/instructions/new?id=${inst.id}`)}
+                      editTitle={STRINGS.instructions.editTooltip}
+                      onPdf={() => handlePrintPdf(inst)}
+                      pdfTitle={STRINGS.common.printPdf}
+                      onDelete={() => handleDelete(inst)}
+                      deleteTitle={STRINGS.instructions.deleteTooltip}
+                    />
                   </td>
                 </tr>
               ))

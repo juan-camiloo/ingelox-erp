@@ -409,6 +409,27 @@ export const ShipmentDetailPage: React.FC = () => {
     }
   };
 
+  const handleDeleteShipment = async () => {
+    if (!id) return;
+    if (!confirm(STRINGS.shipmentDetail.confirmDelete)) return;
+    try {
+      const { error } = await supabase
+        .from('shipments')
+        .update({
+          status: 'inactive',
+          updated_at: new Date().toISOString(),
+          updated_by: profile?.id,
+        })
+        .eq('id', id);
+
+      if (error) throw error;
+      navigate('/operations');
+    } catch (err: any) {
+      console.error('Error deleting shipment:', err);
+      setErrorMessage(err.message || STRINGS.common.errorSaving);
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-24 flex flex-col items-center justify-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -511,7 +532,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 onClick={() => setIsEditing(false)}
                 className="erp-btn-secondary"
               >
-                Cancelar
+                {STRINGS.common.cancel}
               </button>
               <button
                 type="button"
@@ -572,6 +593,16 @@ export const ShipmentDetailPage: React.FC = () => {
                   <span>{STRINGS.common.generateBl}</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={handleDeleteShipment}
+                className="erp-btn-secondary text-rose-500 hover:text-rose-600"
+                title={STRINGS.shipmentDetail.deleteShipmentBtn}
+                aria-label={STRINGS.shipmentDetail.deleteShipmentBtn}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{STRINGS.common.delete}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
