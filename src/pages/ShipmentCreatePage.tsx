@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -30,7 +30,7 @@ import {
 import { STRINGS } from '../constants/strings';
 import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 import { useAuth } from '../context/AuthContext';
-import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
+import { DraftStorage, saveFormDraft, getFormDraft, clearFormDraft, type FormDraft } from '../lib/draftStorage';
 
 export const ShipmentCreatePage: React.FC = () => {
   const navigate = useNavigate();
@@ -41,6 +41,11 @@ export const ShipmentCreatePage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<FormDraft<any> | null>(null);
+  const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const initialSnapshotRef = useRef<string | null>(null);
+  const isSubmittedRef = useRef(false);
 
   // Companies for tracking portal assignment
   const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
@@ -52,7 +57,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
   // Form state
   const [doNumber, setDoNumber] = useState('');
-  const [shipmentType, setShipmentType] = useState<ShipmentTypeValue>('maritime');
+  const [shipmentType, setShipmentType] = useState<ShipmentTypeValue>('' as any);
   const [currentStatus, setCurrentStatus] = useState('');
   const [exporter, setExporter] = useState('');
   const [consignee, setConsignee] = useState('');
@@ -65,8 +70,8 @@ export const ShipmentCreatePage: React.FC = () => {
   const [incoterm, setIncoterm] = useState('');
   const [cargoType, setCargoType] = useState('');
   const [freeDays, setFreeDays] = useState<string>('');
-  const [bookingStatus, setBookingStatus] = useState('pending');
-  const [inspectionStatus, setInspectionStatus] = useState('none');
+  const [bookingStatus, setBookingStatus] = useState('');
+  const [inspectionStatus, setInspectionStatus] = useState('');
 
   // Dates
   const [etd, setEtd] = useState('');
@@ -180,48 +185,103 @@ export const ShipmentCreatePage: React.FC = () => {
             handleApplyInstruction(inst, loadedComps);
           }
         } else {
-          // Restaurar borrador previo si existe y el usuario no venía desde una instrucción
-          const draft = loadFormDraft<any>('shipment_create');
-          if (draft) {
-            if (draft.doNumber) setDoNumber(draft.doNumber);
-            if (draft.shipmentType) setShipmentType(draft.shipmentType);
-            if (draft.currentStatus) setCurrentStatus(draft.currentStatus);
-            if (draft.exporter) setExporter(draft.exporter);
-            if (draft.consignee) setConsignee(draft.consignee);
-            if (draft.origin) setOrigin(draft.origin);
-            if (draft.destination) setDestination(draft.destination);
-            if (draft.carrier) setCarrier(draft.carrier);
-            if (draft.flightVessel) setFlightVessel(draft.flightVessel);
-            if (draft.airWaybill) setAirWaybill(draft.airWaybill);
-            if (draft.containerNumber) setContainerNumber(draft.containerNumber);
-            if (draft.incoterm) setIncoterm(draft.incoterm);
-            if (draft.cargoType) setCargoType(draft.cargoType);
-            if (draft.freeDays) setFreeDays(draft.freeDays);
-            if (draft.bookingStatus) setBookingStatus(draft.bookingStatus);
-            if (draft.inspectionStatus) setInspectionStatus(draft.inspectionStatus);
-            if (draft.etd) setEtd(draft.etd);
-            if (draft.eta) setEta(draft.eta);
-            if (draft.atd) setAtd(draft.atd);
-            if (draft.ata) setAta(draft.ata);
-            if (draft.documentaryCutoff) setDocumentaryCutoff(draft.documentaryCutoff);
-            if (draft.initialObservation) setInitialObservation(draft.initialObservation);
-            if (draft.selectedCompanyId) setSelectedCompanyId(draft.selectedCompanyId);
-            setDraftRestored(true);
+          // Modo Opt-In: detectar borrador previo con datos reales sin rellenar automáticamente
+          const draft = getFormDraft<any>('shipment_create');
+          const d = draft?.data;
+          const hasDraftData = Boolean(
+            d &&
+              (d.doNumber ||
+                d.exporter ||
+                d.consignee ||
+                d.origin ||
+                d.destination ||
+                d.carrier)
+          );
+          if (draft && hasDraftData) {
+            setPendingDraft(draft);
+          } else if (draft) {
+            clearFormDraft('shipment_create');
           }
         }
       } catch (err) {
         console.error('Error cargando datos iniciales:', err);
+      } finally {
+        setIsInitialized(true);
       }
     };
 
     initData();
   }, [instructionId]);
 
-  // Auto-guardado de borrador en sessionStorage para no perder datos si el usuario cambia de pestaña o navega
+  const handleRestoreDraft = () => {
+    const draft = pendingDraft?.data;
+    if (!draft) return;
+    if (draft.doNumber) setDoNumber(draft.doNumber);
+    if (draft.shipmentType) setShipmentType(draft.shipmentType);
+    if (draft.currentStatus) setCurrentStatus(draft.currentStatus);
+    if (draft.exporter) setExporter(draft.exporter);
+    if (draft.consignee) setConsignee(draft.consignee);
+    if (draft.origin) setOrigin(draft.origin);
+    if (draft.destination) setDestination(draft.destination);
+    if (draft.carrier) setCarrier(draft.carrier);
+    if (draft.flightVessel) setFlightVessel(draft.flightVessel);
+    if (draft.airWaybill) setAirWaybill(draft.airWaybill);
+    if (draft.containerNumber) setContainerNumber(draft.containerNumber);
+    if (draft.incoterm) setIncoterm(draft.incoterm);
+    if (draft.cargoType) setCargoType(draft.cargoType);
+    if (draft.freeDays) setFreeDays(draft.freeDays);
+    if (draft.bookingStatus) setBookingStatus(draft.bookingStatus);
+    if (draft.inspectionStatus) setInspectionStatus(draft.inspectionStatus);
+    if (draft.etd) setEtd(draft.etd);
+    if (draft.eta) setEta(draft.eta);
+    if (draft.atd) setAtd(draft.atd);
+    if (draft.ata) setAta(draft.ata);
+    if (draft.documentaryCutoff) setDocumentaryCutoff(draft.documentaryCutoff);
+    if (draft.initialObservation) setInitialObservation(draft.initialObservation);
+    if (draft.selectedCompanyId) setSelectedCompanyId(draft.selectedCompanyId);
+    setLastSavedDraft(DraftStorage.formatSavedTime(pendingDraft.savedAt));
+    setPendingDraft(null);
+    setDraftRestored(true);
+    initialSnapshotRef.current = null;
+  };
+
+  const handleDiscardDraft = () => {
+    clearFormDraft('shipment_create');
+    setPendingDraft(null);
+    setLastSavedDraft(null);
+    if (draftRestored) {
+      setDraftRestored(false);
+      setDoNumber('');
+      setShipmentType('' as any);
+      setCurrentStatus('');
+      setExporter('');
+      setConsignee('');
+      setOrigin('');
+      setDestination('');
+      setCarrier('');
+      setFlightVessel('');
+      setAirWaybill('');
+      setContainerNumber('');
+      setIncoterm('');
+      setCargoType('');
+      setFreeDays('');
+      setBookingStatus('');
+      setInspectionStatus('');
+      setEtd('');
+      setEta('');
+      setAtd('');
+      setAta('');
+      setDocumentaryCutoff('');
+      setInitialObservation('');
+      setSelectedCompanyId('');
+      initialSnapshotRef.current = null;
+    }
+  };
+
+  // Auto-guardado de borrador únicamente tras cambios reales del usuario (con debounce)
   useEffect(() => {
-    if (instructionId) return;
-    if (!doNumber && !consignee && !origin && !destination && !carrier && !exporter) return;
-    saveFormDraft('shipment_create', {
+    if (instructionId || !isInitialized || isSubmittedRef.current) return;
+    const payload = {
       doNumber,
       shipmentType,
       currentStatus,
@@ -245,9 +305,26 @@ export const ShipmentCreatePage: React.FC = () => {
       documentaryCutoff,
       initialObservation,
       selectedCompanyId,
-    });
+    };
+    const serialized = JSON.stringify(payload);
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = serialized;
+      return;
+    }
+    if (serialized === initialSnapshotRef.current) return;
+    if (!doNumber && !consignee && !origin && !destination && !carrier && !exporter) return;
+
+    if (pendingDraft) setPendingDraft(null);
+
+    const timer = setTimeout(() => {
+      if (isSubmittedRef.current) return;
+      const savedAt = saveFormDraft('shipment_create', payload);
+      if (savedAt) setLastSavedDraft(DraftStorage.formatSavedTime(savedAt));
+    }, 1200);
+
+    return () => clearTimeout(timer);
   }, [
-    instructionId, doNumber, shipmentType, currentStatus, exporter, consignee,
+    instructionId, isInitialized, doNumber, shipmentType, currentStatus, exporter, consignee,
     origin, destination, carrier, flightVessel, airWaybill, containerNumber,
     incoterm, cargoType, freeDays, bookingStatus, inspectionStatus, etd, eta,
     atd, ata, documentaryCutoff, initialObservation, selectedCompanyId,
@@ -262,11 +339,11 @@ export const ShipmentCreatePage: React.FC = () => {
 
     const cleanDo = doNumber.trim().toUpperCase();
     if (!cleanDo) {
-      setErrorMsg('El número de DO es obligatorio.');
+      setErrorMsg(STRINGS.shipmentCreate.alertDoRequired);
       return;
     }
     if (!origin.trim() || !destination.trim()) {
-      setErrorMsg('Origen y Destino son obligatorios.');
+      setErrorMsg(STRINGS.shipmentCreate.alertOriginDestRequired);
       return;
     }
 
@@ -276,7 +353,7 @@ export const ShipmentCreatePage: React.FC = () => {
 
       const newShipmentPayload = {
         do_number: cleanDo,
-        shipment_type: shipmentType,
+        shipment_type: shipmentType || 'maritime',
         current_status: currentStatus || statusOptions[0].value,
         exporter: exporter.trim() || null,
         consignee: consignee.trim() || null,
@@ -328,11 +405,13 @@ export const ShipmentCreatePage: React.FC = () => {
         });
       }
 
+      isSubmittedRef.current = true;
       clearFormDraft('shipment_create');
       navigate(`/shipments/${createdShipment.id}`);
     } catch (err: any) {
+      isSubmittedRef.current = false;
       console.error('Error al registrar carga:', err);
-      setErrorMsg(err.message || 'Error inesperado al crear la carga');
+      setErrorMsg(err.message || STRINGS.common.errorSaving);
     } finally {
       setSaving(false);
     }
@@ -378,11 +457,11 @@ export const ShipmentCreatePage: React.FC = () => {
       </div>
 
       <DraftNoticeBanner
-        draftNotice={draftRestored ? STRINGS.shipmentCreate.draftRestoredMsg : null}
-        onDiscard={() => {
-          clearFormDraft('shipment_create');
-          setDraftRestored(false);
-        }}
+        lastSavedAt={lastSavedDraft}
+        pendingDraftSavedAt={pendingDraft ? DraftStorage.formatSavedTime(pendingDraft.savedAt) : null}
+        onRestore={handleRestoreDraft}
+        draftNotice={draftRestored ? STRINGS.common.draftRestored : null}
+        onDiscard={handleDiscardDraft}
       />
 
       {errorMsg && (
@@ -409,7 +488,7 @@ export const ShipmentCreatePage: React.FC = () => {
               </label>
               {selectedInstructionId && (
                 <span className="text-[10px] erp-badge-emerald px-2 py-0.5">
-                  Instrucción DO: {doNumber}
+                  {STRINGS.shipmentCreate.instructionDoPrefix} {doNumber}
                 </span>
               )}
             </div>
@@ -424,7 +503,7 @@ export const ShipmentCreatePage: React.FC = () => {
               <option value="">{STRINGS.common.selectInstructionPlaceholder}</option>
               {availableInstructions.map((i) => (
                 <option key={i.id} value={i.id}>
-                  DO: {i.do_number} - {i.cliente} ({i.via} | {i.ruta || 'Sin ruta'} | {i.tipo_de_embarque || 'OP'})
+                  DO: {i.do_number} - {i.cliente} ({i.via} | {i.ruta || STRINGS.shipmentCreate.noRoute} | {i.tipo_de_embarque || 'OP'})
                 </option>
               ))}
             </select>
@@ -495,9 +574,10 @@ export const ShipmentCreatePage: React.FC = () => {
                 onChange={(e) => setCurrentStatus(e.target.value)}
                 className="erp-select"
               >
+                <option value=""></option>
                 {statusOptions.map((st) => (
                   <option key={st.value} value={st.value}>
-                    Paso {st.step}: {st.label}
+                    {STRINGS.common.step} {st.step}: {st.label}
                   </option>
                 ))}
               </select>
@@ -508,7 +588,7 @@ export const ShipmentCreatePage: React.FC = () => {
         {/* SECCIÓN 2: Partes y Ruta */}
         <div className="erp-card">
           <h2 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-            <Building className="w-4 h-4" /> 2. Clientes y Ruta Logística
+            <Building className="w-4 h-4" /> {STRINGS.shipmentCreate.section2Title}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -592,7 +672,7 @@ export const ShipmentCreatePage: React.FC = () => {
         {/* SECCIÓN 3: Transportador y Equipos */}
         <div className="erp-card">
           <h2 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-            <Layers className="w-4 h-4" /> 3. Línea, Equipos y Documentos de Transporte
+            <Layers className="w-4 h-4" /> {STRINGS.shipmentCreate.section3Title}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -652,7 +732,7 @@ export const ShipmentCreatePage: React.FC = () => {
         {/* SECCIÓN 4: Fechas y Tiempos */}
         <div className="erp-card">
           <h2 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-            <Calendar className="w-4 h-4" /> 4. Cronograma y Fechas
+            <Calendar className="w-4 h-4" /> {STRINGS.shipmentCreate.section4Title}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             <div>
@@ -720,7 +800,7 @@ export const ShipmentCreatePage: React.FC = () => {
         {/* SECCIÓN 5: Condiciones Comerciales y Aduaneras */}
         <div className="erp-card">
           <h2 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-            <FileText className="w-4 h-4" /> 5. Régimen, Días Libres y Observaciones
+            <FileText className="w-4 h-4" /> {STRINGS.shipmentCreate.section5Title}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
             <div>
@@ -732,6 +812,7 @@ export const ShipmentCreatePage: React.FC = () => {
                 onChange={(e) => setIncoterm(e.target.value)}
                 className="erp-select font-mono"
               >
+                <option value=""></option>
                 {INCOTERMS.map((term) => (
                   <option key={term} value={term}>{term}</option>
                 ))}
@@ -747,6 +828,7 @@ export const ShipmentCreatePage: React.FC = () => {
                 onChange={(e) => setCargoType(e.target.value)}
                 className="erp-select"
               >
+                <option value=""></option>
                 {CARGO_TYPES.map((ct) => (
                   <option key={ct.value} value={ct.value}>{ct.label}</option>
                 ))}
@@ -762,6 +844,7 @@ export const ShipmentCreatePage: React.FC = () => {
                 onChange={(e) => setBookingStatus(e.target.value)}
                 className="erp-select"
               >
+                <option value=""></option>
                 {BOOKING_STATUSES.map((bs) => (
                   <option key={bs.value} value={bs.value}>{bs.label}</option>
                 ))}
@@ -791,6 +874,7 @@ export const ShipmentCreatePage: React.FC = () => {
                 onChange={(e) => setInspectionStatus(e.target.value)}
                 className="erp-select"
               >
+                <option value=""></option>
                 {INSPECTION_STATUSES.map((is) => (
                   <option key={is.value} value={is.value}>{is.label}</option>
                 ))}

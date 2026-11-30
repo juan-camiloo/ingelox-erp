@@ -7,7 +7,6 @@ import {
   Truck,
   AlertTriangle,
   Clock,
-  Search,
   RefreshCw,
   Plus,
   Layers,
@@ -23,6 +22,7 @@ import {
 } from '../types/shipment';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { ListActionGroup } from '../components/common/ListActionGroup';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import {
   formatDateDisplay,
   isEtaOverdue,
@@ -161,7 +161,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   const handleDeleteShipment = async (shipment: Shipment) => {
-    if (!confirm(`${STRINGS.operations.confirmDelete} ${shipment.do_number}?`)) return;
+    if (!confirm(`${STRINGS.operations.confirmDelete} (${shipment.do_number})`)) return;
     try {
       const { error } = await supabase
         .from('shipments')
@@ -367,60 +367,47 @@ export const OperationsPage: React.FC = () => {
       </div>
 
       {/* FILTER BAR & SEARCH */}
-      <div className="erp-filter-bar">
-        {/* Search */}
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={STRINGS.operations.searchPlaceholder}
-            className="erp-search-input"
-          />
-        </div>
-
-        {/* Dropdowns */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
-          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2 flex-1 md:flex md:items-center md:gap-2.5">
-            <select
-              value={selectedOp}
-              onChange={(e) => setSelectedOp(e.target.value)}
-              className="erp-filter-select w-full min-w-0"
-            >
-              <option value="all">{STRINGS.operations.filterOpAll}</option>
-              <option value="expo">{STRINGS.operations.filterOpExpo}</option>
-              <option value="impo">{STRINGS.operations.filterOpImpo}</option>
-            </select>
-
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="erp-filter-select w-full min-w-0"
-            >
-              <option value="all">{STRINGS.operations.filterTypeAll}</option>
-              <option value="maritime">{STRINGS.common.transportMaritime}</option>
-              <option value="air">{STRINGS.common.transportAir}</option>
-              <option value="land">{STRINGS.common.transportLand}</option>
-            </select>
-          </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'expo', label: STRINGS.operations.filterOpExpo },
+          { value: 'impo', label: STRINGS.operations.filterOpImpo },
+        ]}
+        activeTab={selectedOp}
+        onTabChange={setSelectedOp}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.operations.searchPlaceholder}
+      >
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <select
+            value={selectedType}
+            onChange={(e) => setSelectedType(e.target.value)}
+            className="erp-filter-select w-full sm:w-auto min-w-0 max-w-full truncate"
+          >
+            <option value="all">{STRINGS.operations.filterTypeAll}</option>
+            <option value="maritime">{STRINGS.common.transportMaritime}</option>
+            <option value="air">{STRINGS.common.transportAir}</option>
+            <option value="land">{STRINGS.common.transportLand}</option>
+          </select>
 
           {(searchQuery || selectedType !== 'all' || selectedOp !== 'all' || activeTab !== 'all') && (
             <button
+              type="button"
               onClick={() => {
                 setSearchQuery('');
                 setSelectedType('all');
                 setSelectedOp('all');
                 setActiveTab('all');
               }}
-              className="text-xs underline cursor-pointer transition-colors px-2 py-1 shrink-0 ml-auto md:ml-0"
+              className="text-xs underline cursor-pointer transition-colors px-2 py-1 shrink-0"
               style={{ color: 'var(--text-muted)' }}
             >
               {STRINGS.common.clear}
             </button>
           )}
         </div>
-      </div>
+      </ListFilterBar>
 
       {/* MOBILE CARDS VIEW (< md) */}
       <div className="md:hidden space-y-3">
@@ -468,7 +455,7 @@ export const OperationsPage: React.FC = () => {
                   </div>
                   {shipment.exporter && (
                     <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                      Exp: {shipment.exporter}
+                      {STRINGS.common.shipperPrefix} {shipment.exporter}
                     </div>
                   )}
                 </div>
@@ -482,7 +469,7 @@ export const OperationsPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentCreate.carrier}</span>
+                    <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.carrierLabel}</span>
                     <div className="font-medium text-[11px] truncate" style={{ color: 'var(--text-primary)' }}>
                       {shipment.carrier || '--'}
                     </div>
@@ -576,8 +563,8 @@ export const OperationsPage: React.FC = () => {
                 <th className="erp-th">{STRINGS.operations.colTransport}</th>
                 <th className="erp-th">{STRINGS.operations.colParties}</th>
                 <th className="erp-th">{STRINGS.instructionCreate.route}</th>
-                <th className="erp-th">{STRINGS.shipmentCreate.carrier}</th>
-                <th className="erp-th">{STRINGS.operations.colDates}</th>
+                <th className="erp-th">{STRINGS.common.carrierLabel}</th>
+                <th className="erp-th">{STRINGS.common.etd}</th>
                 <th className="erp-th">{STRINGS.common.eta}</th>
                 <th className="erp-th text-center">{STRINGS.operations.tabFreeDaysAlert}</th>
                 <th className="erp-th">{STRINGS.operations.colStatus}</th>
@@ -608,7 +595,7 @@ export const OperationsPage: React.FC = () => {
                   return (
                     <tr
                       key={shipment.id}
-                      className="erp-tr group"
+                      className="erp-tr group cursor-pointer"
                       onClick={() => navigate(`/shipments/${shipment.id}`)}
                     >
                       {/* DO / Operación */}
@@ -643,7 +630,7 @@ export const OperationsPage: React.FC = () => {
                         />
                         <div>
                           <MarqueeText
-                            text={shipment.exporter ? `Exp: ${shipment.exporter}` : '--'}
+                            text={shipment.exporter ? `${STRINGS.common.shipperPrefix} ${shipment.exporter}` : '--'}
                             containerClassName="max-w-[180px] text-[10px]"
                             style={{ color: 'var(--text-muted)' }}
                           />
@@ -687,8 +674,8 @@ export const OperationsPage: React.FC = () => {
                             {formatDateDisplay(shipment.eta)}
                           </span>
                           {overdue && (
-                            <span className="px-1.5 bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30 rounded text-[9px] font-bold whitespace-nowrap">
-                              DEMORA
+                            <span className="px-1.5 bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30 rounded text-[9px] font-bold whitespace-nowrap uppercase">
+                              {STRINGS.common.overdueDemora}
                             </span>
                           )}
                         </div>
@@ -703,7 +690,7 @@ export const OperationsPage: React.FC = () => {
                       <td className="erp-td text-center whitespace-nowrap">
                         {freeDaysInfo ? (
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap uppercase ${
                               freeDaysInfo.isOverdue
                                 ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30'
                                 : freeDaysInfo.isExpiringSoon
@@ -712,11 +699,11 @@ export const OperationsPage: React.FC = () => {
                             }`}
                           >
                             {freeDaysInfo.isOverdue
-                              ? `VENCIDO (${Math.abs(freeDaysInfo.remainingDays)}d)`
-                              : `${freeDaysInfo.remainingDays} Días`}
+                              ? `${STRINGS.shipmentDetail.freeDaysBadgeOverdue} (${Math.abs(freeDaysInfo.remainingDays)}d)`
+                              : `${freeDaysInfo.remainingDays} ${STRINGS.shipmentDetail.freeDaysBadgeDays}`}
                           </span>
                         ) : shipment.free_days ? (
-                          <span className="text-[11px] whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{shipment.free_days} Días pactados</span>
+                          <span className="text-[11px] whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{shipment.free_days}{STRINGS.shipmentDetail.agreedDaysSuffix}</span>
                         ) : (
                           <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>--</span>
                         )}
@@ -800,7 +787,7 @@ export const OperationsPage: React.FC = () => {
                       const op = inferShipmentOperationType(quickUpdateShipment.do_number) || 'expo';
                       return STATUS_OPTIONS_BY_OPERATION[op].map((st) => (
                         <option key={st.value} value={st.value}>
-                          Paso {st.step}: {st.label}
+                          {STRINGS.common.step} {st.step}: {st.label}
                         </option>
                       ));
                     })()}
@@ -833,10 +820,10 @@ export const OperationsPage: React.FC = () => {
               {/* Pinned Footer */}
               <div className="erp-modal-footer">
                 <button type="button" onClick={() => setQuickUpdateShipment(null)} className="erp-btn-secondary px-4 py-2">
-                  Cancelar
+                  {STRINGS.common.cancel}
                 </button>
                 <button type="submit" disabled={savingUpdate} className="erp-btn-primary px-4 py-2">
-                  {savingUpdate ? 'Guardando...' : 'Guardar Actualización'}
+                  {savingUpdate ? STRINGS.common.saving : STRINGS.operations.saveUpdateBtn}
                 </button>
               </div>
             </form>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus,
@@ -26,15 +26,15 @@ const MODALIDADES = [
   'Carga nacionalizada', 'Solo liberación', 'Solo seguro', 'Solo aduana'
 ];
 const CREDITOS = [
-  { val: 'SI-7', label: 'Sí - 7 días' },
-  { val: 'SI-15', label: 'Sí - 15 días' },
-  { val: 'SI-30', label: 'Sí - 30 días' },
-  { val: 'NO', label: 'No' },
-  { val: 'PENDIENTE', label: 'Pendiente de aprobación' },
+  { val: 'SI-7', label: STRINGS.instructionCreate.creditYes7 },
+  { val: 'SI-15', label: STRINGS.instructionCreate.creditYes15 },
+  { val: 'SI-30', label: STRINGS.instructionCreate.creditYes30 },
+  { val: 'NO', label: STRINGS.instructionCreate.creditNo },
+  { val: 'PENDIENTE', label: STRINGS.instructionCreate.creditPending },
 ];
 
 import { useSearchParams } from 'react-router-dom';
-import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
+import { DraftStorage, saveFormDraft, getFormDraft, clearFormDraft, type FormDraft } from '../lib/draftStorage';
 
 export const InstructionCreatePage: React.FC = () => {
   const navigate = useNavigate();
@@ -48,27 +48,32 @@ export const InstructionCreatePage: React.FC = () => {
   const [instructionId, setInstructionId] = useState(() => editId || `inst-${Date.now()}`);
   const [isEditing, setIsEditing] = useState(Boolean(editId));
   const [draftRestored, setDraftRestored] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<FormDraft<any> | null>(null);
+  const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const initialSnapshotRef = useRef<string | null>(null);
+  const isSubmittedRef = useRef(false);
 
   const [doNumber, setDoNumber] = useState('');
-  const [fechaCreacion, setFechaCreacion] = useState(new Date().toISOString().split('T')[0]);
+  const [fechaCreacion, setFechaCreacion] = useState('');
   const [comercial, setComercial] = useState('');
   const [oferta, setOferta] = useState('');
   const [cliente, setCliente] = useState('');
-  const [credito, setCredito] = useState('SI-30');
+  const [credito, setCredito] = useState('');
   const [contacto, setContacto] = useState('');
-  const [facturarA, setFacturarA] = useState('CLIENTE');
+  const [facturarA, setFacturarA] = useState('');
   const [telefono, setTelefono] = useState('');
   const [correo, setCorreo] = useState('');
 
   // Embarque
-  const [incoterm, setIncoterm] = useState('FOB');
+  const [incoterm, setIncoterm] = useState('');
   const [complemento, setComplemento] = useState('');
-  const [modalidad, setModalidad] = useState('FCL / FCL');
+  const [modalidad, setModalidad] = useState('');
   const [ruta, setRuta] = useState('');
-  const [via, setVia] = useState('MARITIMO');
-  const [tipoEmbarque, setTipoEmbarque] = useState('EXPORTACION');
+  const [via, setVia] = useState('');
+  const [tipoEmbarque, setTipoEmbarque] = useState('');
   const [comentarios, setComentarios] = useState('');
-  const [estado, setEstado] = useState<'borrador' | 'finalizada'>('borrador');
+  const [estado, setEstado] = useState<'borrador' | 'finalizada'>('' as any);
 
   // Terceros y Cotizaciones para autocompletar
   const [thirdParties, setThirdParties] = useState<ThirdParty[]>([]);
@@ -197,40 +202,88 @@ export const InstructionCreatePage: React.FC = () => {
           }
         }
       } else {
-        // Restaurar borrador de instrucción si existe
-        const draft = loadFormDraft<any>('instruction_create');
-        if (draft) {
-          if (draft.doNumber) setDoNumber(draft.doNumber);
-          if (draft.fechaCreacion) setFechaCreacion(draft.fechaCreacion);
-          if (draft.comercial) setComercial(draft.comercial);
-          if (draft.oferta) setOferta(draft.oferta);
-          if (draft.cliente) setCliente(draft.cliente);
-          if (draft.credito) setCredito(draft.credito);
-          if (draft.contacto) setContacto(draft.contacto);
-          if (draft.facturarA) setFacturarA(draft.facturarA);
-          if (draft.telefono) setTelefono(draft.telefono);
-          if (draft.correo) setCorreo(draft.correo);
-          if (draft.incoterm) setIncoterm(draft.incoterm);
-          if (draft.complemento) setComplemento(draft.complemento);
-          if (draft.modalidad) setModalidad(draft.modalidad);
-          if (draft.ruta) setRuta(draft.ruta);
-          if (draft.via) setVia(draft.via);
-          if (draft.tipoEmbarque) setTipoEmbarque(draft.tipoEmbarque);
-          if (draft.comentarios) setComentarios(draft.comentarios);
-          if (draft.estado) setEstado(draft.estado);
-          if (draft.concepts && draft.concepts.length > 0) setConcepts(draft.concepts);
-          setDraftRestored(true);
+        // Modo Opt-In: detectar borrador reciente con datos reales sin rellenar automáticamente
+        const draft = getFormDraft<any>('instruction_create');
+        const d = draft?.data;
+        const hasDraftData = Boolean(
+          d &&
+            (d.doNumber ||
+              d.cliente ||
+              d.ruta ||
+              (Array.isArray(d.concepts) && d.concepts.length > 0))
+        );
+        if (draft && hasDraftData) {
+          setPendingDraft(draft);
+        } else if (draft) {
+          clearFormDraft('instruction_create');
         }
       }
+      setIsInitialized(true);
     }
     load();
   }, [quotationId, editId]);
 
-  // Auto-guardado de borrador en sessionStorage
+  const handleRestoreDraft = () => {
+    const draft = pendingDraft?.data;
+    if (!draft) return;
+    if (draft.doNumber) setDoNumber(draft.doNumber);
+    if (draft.fechaCreacion) setFechaCreacion(draft.fechaCreacion);
+    if (draft.comercial) setComercial(draft.comercial);
+    if (draft.oferta) setOferta(draft.oferta);
+    if (draft.cliente) setCliente(draft.cliente);
+    if (draft.credito) setCredito(draft.credito);
+    if (draft.contacto) setContacto(draft.contacto);
+    if (draft.facturarA) setFacturarA(draft.facturarA);
+    if (draft.telefono) setTelefono(draft.telefono);
+    if (draft.correo) setCorreo(draft.correo);
+    if (draft.incoterm) setIncoterm(draft.incoterm);
+    if (draft.complemento) setComplemento(draft.complemento);
+    if (draft.modalidad) setModalidad(draft.modalidad);
+    if (draft.ruta) setRuta(draft.ruta);
+    if (draft.via) setVia(draft.via);
+    if (draft.tipoEmbarque) setTipoEmbarque(draft.tipoEmbarque);
+    if (draft.comentarios) setComentarios(draft.comentarios);
+    if (draft.estado) setEstado(draft.estado);
+    if (draft.concepts && draft.concepts.length > 0) setConcepts(draft.concepts);
+    setLastSavedDraft(DraftStorage.formatSavedTime(pendingDraft.savedAt));
+    setPendingDraft(null);
+    setDraftRestored(true);
+    initialSnapshotRef.current = null;
+  };
+
+  const handleDiscardDraft = () => {
+    clearFormDraft('instruction_create');
+    setPendingDraft(null);
+    setLastSavedDraft(null);
+    if (draftRestored) {
+      setDraftRestored(false);
+      setDoNumber('');
+      setFechaCreacion('');
+      setComercial('');
+      setOferta('');
+      setCliente('');
+      setCredito('');
+      setContacto('');
+      setFacturarA('');
+      setTelefono('');
+      setCorreo('');
+      setIncoterm('');
+      setComplemento('');
+      setModalidad('');
+      setRuta('');
+      setVia('');
+      setTipoEmbarque('');
+      setComentarios('');
+      setEstado('' as any);
+      setConcepts([]);
+      initialSnapshotRef.current = null;
+    }
+  };
+
+  // Auto-guardado de borrador únicamente tras cambios reales del usuario (con debounce)
   useEffect(() => {
-    if (editId || quotationId) return;
-    if (!doNumber && !cliente && !ruta) return;
-    saveFormDraft('instruction_create', {
+    if (editId || quotationId || !isInitialized || isSubmittedRef.current) return;
+    const payload = {
       doNumber,
       fechaCreacion,
       comercial,
@@ -250,22 +303,39 @@ export const InstructionCreatePage: React.FC = () => {
       comentarios,
       estado,
       concepts,
-    });
-  }, [editId, quotationId, doNumber, fechaCreacion, comercial, oferta, cliente, credito, contacto, facturarA, telefono, correo, incoterm, complemento, modalidad, ruta, via, tipoEmbarque, comentarios, estado, concepts]);
+    };
+    const serialized = JSON.stringify(payload);
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = serialized;
+      return;
+    }
+    if (serialized === initialSnapshotRef.current) return;
+    if (!doNumber && !cliente && !ruta && concepts.length === 0) return;
+
+    if (pendingDraft) setPendingDraft(null);
+
+    const timer = setTimeout(() => {
+      if (isSubmittedRef.current) return;
+      const savedAt = saveFormDraft('instruction_create', payload);
+      if (savedAt) setLastSavedDraft(DraftStorage.formatSavedTime(savedAt));
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [editId, quotationId, isInitialized, doNumber, fechaCreacion, comercial, oferta, cliente, credito, contacto, facturarA, telefono, correo, incoterm, complemento, modalidad, ruta, via, tipoEmbarque, comentarios, estado, concepts]);
 
   const handleAddConcept = () => {
     const newConcept: ShippingInstructionConcept = {
       id: String(Date.now()),
       orden: concepts.length + 1,
       concepto: '',
-      vendido: 1,
+      vendido: '' as any,
       proveedor: '',
-      forma_pago: 'Prepaid',
+      forma_pago: '',
       costo: '',
-      moneda_costo: 'USD',
+      moneda_costo: '',
       venta: '',
-      moneda_venta: 'USD',
-      facturar_a: 'CLIENTE',
+      moneda_venta: '',
+      facturar_a: '',
     };
     setConcepts([...concepts, newConcept]);
   };
@@ -299,7 +369,7 @@ export const InstructionCreatePage: React.FC = () => {
     via,
     tipo_de_embarque: tipoEmbarque,
     comentarios,
-    estado,
+    estado: estado || 'borrador',
     concepts,
   };
 
@@ -312,10 +382,12 @@ export const InstructionCreatePage: React.FC = () => {
     setSaving(true);
     try {
       await ShippingInstructionService.saveInstruction(currentInstructionObject);
+      isSubmittedRef.current = true;
       clearFormDraft('instruction_create');
       navigate('/instructions');
     } catch (err: any) {
-      alert(err.message || 'Error al guardar la instrucción');
+      isSubmittedRef.current = false;
+      alert(err.message || STRINGS.common.errorSaving);
     } finally {
       setSaving(false);
     }
@@ -323,12 +395,12 @@ export const InstructionCreatePage: React.FC = () => {
 
   const handlePreviewPdf = () => {
     const html = buildInstructionHtml(currentInstructionObject, concepts);
-    previewHtml(html, `Instrucción ${doNumber}`);
+    previewHtml(html, `${STRINGS.navigation.instructions} ${doNumber}`);
   };
 
   const handlePrintPdf = () => {
     const html = buildInstructionHtml(currentInstructionObject, concepts);
-    printHtml(html, { title: `Instrucción ${doNumber}`, orientation: 'landscape' });
+    printHtml(html, { title: `${STRINGS.navigation.instructions} ${doNumber}`, orientation: 'landscape' });
   };
 
   const handleExportExcel = async () => {
@@ -337,7 +409,7 @@ export const InstructionCreatePage: React.FC = () => {
 
   const handleDeleteCurrent = async () => {
     if (!isEditing) return;
-    if (!confirm(`${STRINGS.instructions.deleteTooltip} ${doNumber}?`)) return;
+    if (!confirm(`${STRINGS.instructions.confirmDelete} (${doNumber})`)) return;
     await ShippingInstructionService.deleteInstruction(instructionId);
     navigate('/instructions');
   };
@@ -365,11 +437,11 @@ export const InstructionCreatePage: React.FC = () => {
         </div>
 
         <DraftNoticeBanner
-          draftNotice={draftRestored ? STRINGS.instructionCreate.draftRestoredMsg : null}
-          onDiscard={() => {
-            clearFormDraft('instruction_create');
-            setDraftRestored(false);
-          }}
+          lastSavedAt={lastSavedDraft}
+          pendingDraftSavedAt={pendingDraft ? DraftStorage.formatSavedTime(pendingDraft.savedAt) : null}
+          onRestore={handleRestoreDraft}
+          draftNotice={draftRestored ? STRINGS.common.draftRestored : null}
+          onDiscard={handleDiscardDraft}
           className="lg:w-auto shrink-0"
         />
       </div>
@@ -377,7 +449,7 @@ export const InstructionCreatePage: React.FC = () => {
       {/* SECCIÓN 1: DATOS GENERALES */}
       <div className="erp-card space-y-4">
         <h2 className="text-xs font-bold uppercase tracking-wider pb-2" style={{ color: 'var(--brand-orange-text)', borderBottom: '1px solid var(--border-default)' }}>
-          1. Datos Generales de la Instrucción
+          {STRINGS.instructionCreate.section1Title}
         </h2>
 
         <div className="erp-card-subtle space-y-2">
@@ -388,7 +460,7 @@ export const InstructionCreatePage: React.FC = () => {
             </label>
             {selectedQuotationId && (
               <span className="text-[10px] erp-badge-emerald px-2 py-0.5">
-                Cotización: {oferta}
+                {STRINGS.instructions.offerPrefix} {oferta}
               </span>
             )}
           </div>
@@ -448,6 +520,7 @@ export const InstructionCreatePage: React.FC = () => {
               onChange={(e) => setEstado(e.target.value as any)}
               className="erp-select font-semibold"
             >
+              <option value=""></option>
               <option value="borrador">{STRINGS.common.statusDraft}</option>
               <option value="finalizada">{STRINGS.instructionCreate.statusFinished}</option>
             </select>
@@ -472,6 +545,7 @@ export const InstructionCreatePage: React.FC = () => {
               onChange={(e) => setCredito(e.target.value)}
               className="erp-select"
             >
+              <option value=""></option>
               {CREDITOS.map((c) => (
                 <option key={c.val} value={c.val}>{c.label}</option>
               ))}
@@ -522,7 +596,7 @@ export const InstructionCreatePage: React.FC = () => {
       {/* SECCIÓN 2: INFORMACIÓN DEL EMBARQUE */}
       <div className="erp-card space-y-4">
         <h2 className="text-xs font-bold uppercase tracking-wider pb-2" style={{ color: 'var(--brand-orange-text)', borderBottom: '1px solid var(--border-default)' }}>
-          2. Parámetros de Embarque y Transporte
+          {STRINGS.instructionCreate.section2Title}
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -533,6 +607,7 @@ export const InstructionCreatePage: React.FC = () => {
               onChange={(e) => setIncoterm(e.target.value)}
               className="erp-select font-bold"
             >
+              <option value=""></option>
               {INCOTERMS.map((inc) => (
                 <option key={inc} value={inc}>{inc}</option>
               ))}
@@ -545,6 +620,7 @@ export const InstructionCreatePage: React.FC = () => {
               onChange={(e) => setVia(e.target.value)}
               className="erp-select font-bold"
             >
+              <option value=""></option>
               {VIAS.map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
@@ -557,6 +633,7 @@ export const InstructionCreatePage: React.FC = () => {
               onChange={(e) => setTipoEmbarque(e.target.value)}
               className="erp-select font-bold"
             >
+              <option value=""></option>
               {TIPOS_EMBARQUE.map((te) => (
                 <option key={te} value={te}>{te}</option>
               ))}
@@ -572,6 +649,7 @@ export const InstructionCreatePage: React.FC = () => {
               onChange={(e) => setModalidad(e.target.value)}
               className="erp-select font-semibold"
             >
+              <option value=""></option>
               {MODALIDADES.map((mod) => (
                 <option key={mod} value={mod}>{mod}</option>
               ))}
@@ -614,7 +692,7 @@ export const InstructionCreatePage: React.FC = () => {
       <div className="erp-card space-y-4">
         <div className="flex items-center justify-between pb-2" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
-            3. Instrucciones de Operaciones & Costeo
+            {STRINGS.instructionCreate.section3Title}
           </h2>
           <button onClick={handleAddConcept} className="erp-btn-primary py-1 px-3 text-[11px]">
             <Plus className="w-3.5 h-3.5" />
@@ -633,7 +711,7 @@ export const InstructionCreatePage: React.FC = () => {
               {/* Header row: Index & Delete */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold font-mono px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--surface-base)', color: 'var(--brand-orange-text)' }}>
-                  Concepto #{index + 1}
+                  {STRINGS.quotationCreate.conceptName} #{index + 1}
                 </span>
                 <button
                   type="button"
@@ -687,10 +765,11 @@ export const InstructionCreatePage: React.FC = () => {
                 <div>
                   <label className="erp-label text-[9px] mb-1">{STRINGS.instructionCreate.soldLabel}</label>
                   <select
-                    value={item.vendido}
-                    onChange={(e) => handleConceptChange(index, 'vendido', parseInt(e.target.value, 10))}
+                    value={item.vendido ?? ''}
+                    onChange={(e) => handleConceptChange(index, 'vendido', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
                     className="erp-select font-bold text-xs"
                   >
+                    <option value=""></option>
                     <option value={1}>{STRINGS.instructionCreate.soldYes}</option>
                     <option value={0}>{STRINGS.instructionCreate.soldNo}</option>
                   </select>
@@ -698,10 +777,11 @@ export const InstructionCreatePage: React.FC = () => {
                 <div>
                   <label className="erp-label text-[9px] mb-1">{STRINGS.instructionCreate.paymentCondition}</label>
                   <select
-                    value={item.forma_pago || 'Prepaid'}
+                    value={item.forma_pago || ''}
                     onChange={(e) => handleConceptChange(index, 'forma_pago', e.target.value)}
                     className="erp-select font-semibold text-xs"
                   >
+                    <option value=""></option>
                     <option value="Prepaid">{STRINGS.instructionCreate.paymentPrepaid}</option>
                     <option value="Collect">{STRINGS.instructionCreate.paymentCollect}</option>
                     <option value="N/A">N/A</option>
@@ -722,10 +802,11 @@ export const InstructionCreatePage: React.FC = () => {
                       className="erp-input font-mono text-xs text-right flex-1"
                     />
                     <select
-                      value={item.moneda_costo || 'USD'}
+                      value={item.moneda_costo || ''}
                       onChange={(e) => handleConceptChange(index, 'moneda_costo', e.target.value)}
                       className="erp-select font-mono text-xs w-16 p-1 text-center"
                     >
+                      <option value=""></option>
                       <option value="USD">USD</option>
                       <option value="COP">COP</option>
                       <option value="EUR">EUR</option>
@@ -744,7 +825,7 @@ export const InstructionCreatePage: React.FC = () => {
                       style={{ color: 'var(--color-success)' }}
                     />
                     <span className="p-1.5 rounded-lg border font-mono text-xs shrink-0 bg-surface-base text-muted">
-                      {item.moneda_venta || 'USD'}
+                      {item.moneda_venta || '--'}
                     </span>
                   </div>
                 </div>
@@ -783,10 +864,11 @@ export const InstructionCreatePage: React.FC = () => {
                   </td>
                   <td className="erp-td text-center">
                     <select
-                      value={item.vendido}
-                      onChange={(e) => handleConceptChange(index, 'vendido', parseInt(e.target.value, 10))}
+                      value={item.vendido ?? ''}
+                      onChange={(e) => handleConceptChange(index, 'vendido', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
                       className="erp-select p-1 text-center font-bold text-xs"
                     >
+                      <option value=""></option>
                       <option value={1}>S</option>
                       <option value={0}>N</option>
                     </select>
@@ -802,10 +884,11 @@ export const InstructionCreatePage: React.FC = () => {
                   </td>
                   <td className="erp-td text-center">
                     <select
-                      value={item.forma_pago || 'Prepaid'}
+                      value={item.forma_pago || ''}
                       onChange={(e) => handleConceptChange(index, 'forma_pago', e.target.value)}
                       className="erp-select p-1 text-center font-semibold text-xs"
                     >
+                      <option value=""></option>
                       <option value="Prepaid">{STRINGS.instructionCreate.paymentPrepaid}</option>
                       <option value="Collect">{STRINGS.instructionCreate.paymentCollect}</option>
                       <option value="N/A">N/A</option>
@@ -822,10 +905,11 @@ export const InstructionCreatePage: React.FC = () => {
                   </td>
                   <td className="erp-td text-center">
                     <select
-                      value={item.moneda_costo || 'USD'}
+                      value={item.moneda_costo || ''}
                       onChange={(e) => handleConceptChange(index, 'moneda_costo', e.target.value)}
                       className="erp-select p-1 font-mono text-center text-xs"
                     >
+                      <option value=""></option>
                       <option value="USD">USD</option>
                       <option value="COP">COP</option>
                       <option value="EUR">EUR</option>
@@ -868,7 +952,7 @@ export const InstructionCreatePage: React.FC = () => {
       {/* SECCIÓN 4: COMENTARIOS ADICIONALES */}
       <div className="erp-card space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
-          4. Observaciones e Instrucciones Adicionales
+          {STRINGS.instructionCreate.section4Title}
         </h2>
         <textarea
           rows={4}

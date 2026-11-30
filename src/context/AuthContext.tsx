@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { UserProfile } from '../types/shipment';
+import { STRINGS } from '../constants/strings';
 
 interface AuthContextType {
   user: User | null;
@@ -102,7 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSession(null);
       setUser(null);
       setProfile(null);
-      setAccessDeniedError('No se encontró el perfil de colaborador asociado a esta cuenta.');
+      setAccessDeniedError(STRINGS.auth.profileNotFound);
       setLoading(false);
       return;
     }
@@ -113,7 +114,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSession(null);
       setUser(null);
       setProfile(null);
-      setAccessDeniedError('Tu cuenta se encuentra inactiva. Contacta al administrador.');
+      setAccessDeniedError(STRINGS.auth.accountInactive);
       setLoading(false);
       return;
     }

@@ -301,7 +301,23 @@ export const QuotationService = {
         .order('fecha', { ascending: false });
 
       if (!error && data && data.length > 0) {
-        return data as Quotation[];
+        const mapped = data.map((q: any) => ({
+          ...q,
+          fecha: q.fecha || '',
+          validez: q.validez || '',
+          forma_pago: q.forma_pago || '',
+          vendedor: q.vendedor || '',
+          atencion: q.atencion || '',
+          cliente_nit: q.cliente_nit || '',
+          cliente_direccion: q.cliente_direccion || '',
+          cliente_telefono: q.cliente_telefono || '',
+          observaciones: q.observaciones || '',
+          items: Array.isArray(q.items)
+            ? [...q.items].sort((a: any, b: any) => (a.orden ?? 0) - (b.orden ?? 0))
+            : [],
+        })) as Quotation[];
+        localStorage.setItem(STORAGE_KEYS.quotations, JSON.stringify(mapped));
+        return mapped;
       }
     } catch {}
 
@@ -408,66 +424,92 @@ export const QuotationService = {
   async saveQuotation(quote: Quotation): Promise<Quotation> {
     const list = await this.getQuotations();
     const quotationId = isValidUuid(quote.id) ? quote.id : generateUuid();
+    const sanitizedFecha = quote.fecha?.trim() || new Date().toISOString().split('T')[0];
+    const sanitizedValidez = quote.validez?.trim() || '';
+    const sanitizedTipo = quote.tipo_embarque || 'NACIONAL';
+    const sanitizedConsecutivo =
+      quote.consecutivo?.trim() ||
+      (await this.generateNextConsecutive(sanitizedTipo, sanitizedFecha));
+
     const fullQuote: Quotation = {
       ...quote,
       id: quotationId,
-      tipo_embarque: quote.tipo_embarque || 'NACIONAL',
+      consecutivo: sanitizedConsecutivo,
+      fecha: sanitizedFecha,
+      validez: sanitizedValidez,
+      tipo_embarque: sanitizedTipo,
       via: quote.via || 'TERRESTRE',
       trm_usd: quote.trm_usd ?? null,
       trm_eur: quote.trm_eur ?? null,
-      monedas_mostrar: quote.monedas_mostrar && quote.monedas_mostrar.length > 0 ? quote.monedas_mostrar : [quote.moneda || 'USD'],
+      monedas_mostrar:
+        quote.monedas_mostrar && quote.monedas_mostrar.length > 0
+          ? quote.monedas_mostrar
+          : [quote.moneda || 'USD'],
       totales_normalizados: quote.totales_normalizados || {},
       updated_at: new Date().toISOString(),
     };
 
-    try {
-      await supabase.from('quotations').upsert({
-        id: quotationId,
-        consecutivo: fullQuote.consecutivo,
-        fecha: fullQuote.fecha,
-        validez: fullQuote.validez,
-        forma_pago: fullQuote.forma_pago,
-        vendedor: fullQuote.vendedor,
-        atencion: fullQuote.atencion,
-        tercero_id: isValidUuid(fullQuote.tercero_id) ? fullQuote.tercero_id : null,
-        cliente_nombre: fullQuote.cliente_nombre,
-        cliente_nit: fullQuote.cliente_nit,
-        cliente_direccion: fullQuote.cliente_direccion,
-        cliente_telefono: fullQuote.cliente_telefono,
-        observaciones: fullQuote.observaciones,
-        tipo_embarque: fullQuote.tipo_embarque,
-        via: fullQuote.via,
-        subtotal: fullQuote.subtotal,
-        total_iva: fullQuote.total_iva,
-        total: fullQuote.total,
-        moneda: fullQuote.moneda,
-        estado: fullQuote.estado,
-        trm_usd: fullQuote.trm_usd,
-        trm_eur: fullQuote.trm_eur,
-        monedas_mostrar: fullQuote.monedas_mostrar,
-        totales_normalizados: fullQuote.totales_normalizados,
-        updated_at: fullQuote.updated_at,
-      });
+    const { error: quoteError } = await supabase.from('quotations').upsert({
+      id: quotationId,
+      consecutivo: fullQuote.consecutivo,
+      fecha: sanitizedFecha,
+      validez: sanitizedValidez || null,
+      forma_pago: fullQuote.forma_pago || null,
+      vendedor: fullQuote.vendedor || null,
+      atencion: fullQuote.atencion || null,
+      tercero_id: isValidUuid(fullQuote.tercero_id) ? fullQuote.tercero_id : null,
+      cliente_nombre: fullQuote.cliente_nombre,
+      cliente_nit: fullQuote.cliente_nit || null,
+      cliente_direccion: fullQuote.cliente_direccion || null,
+      cliente_telefono: fullQuote.cliente_telefono || null,
+      observaciones: fullQuote.observaciones || null,
+      tipo_embarque: fullQuote.tipo_embarque,
+      via: fullQuote.via,
+      subtotal: fullQuote.subtotal,
+      total_iva: fullQuote.total_iva,
+      total: fullQuote.total,
+      moneda: fullQuote.moneda,
+      estado: fullQuote.estado || 'borrador',
+      trm_usd: fullQuote.trm_usd,
+      trm_eur: fullQuote.trm_eur,
+      monedas_mostrar: fullQuote.monedas_mostrar,
+      totales_normalizados: fullQuote.totales_normalizados,
+      updated_at: fullQuote.updated_at,
+    });
 
-      if (fullQuote.items && fullQuote.items.length > 0) {
-        // Sincronizar ítems con moneda independiente
-        await supabase.from('quotation_items').delete().eq('quotation_id', quotationId);
-        const itemsPayload = fullQuote.items.map((it, idx) => ({
-          id: isValidUuid(it.id) ? it.id : generateUuid(),
-          quotation_id: quotationId,
-          orden: idx + 1,
-          cantidad: it.cantidad,
-          concepto: it.concepto,
-          valor_unitario: it.valor_unitario,
-          subtotal: it.subtotal,
-          iva: it.iva,
-          total: it.total,
-          moneda: it.moneda || fullQuote.moneda || 'USD',
-        }));
-        await supabase.from('quotation_items').insert(itemsPayload);
+    if (quoteError) {
+      console.error('Error guardando cotización en Supabase:', quoteError);
+      throw new Error(quoteError.message || 'No se pudo guardar la cotización en Supabase.');
+    }
+
+    const { error: deleteItemsError } = await supabase
+      .from('quotation_items')
+      .delete()
+      .eq('quotation_id', quotationId);
+
+    if (deleteItemsError) {
+      console.error('Error limpiando ítems de cotización en Supabase:', deleteItemsError);
+      throw new Error(deleteItemsError.message || 'No se pudieron actualizar los conceptos de la cotización.');
+    }
+
+    if (fullQuote.items && fullQuote.items.length > 0) {
+      const itemsPayload = fullQuote.items.map((it, idx) => ({
+        id: isValidUuid(it.id) ? it.id : generateUuid(),
+        quotation_id: quotationId,
+        orden: idx + 1,
+        cantidad: it.cantidad,
+        concepto: it.concepto,
+        valor_unitario: it.valor_unitario,
+        subtotal: it.subtotal,
+        iva: it.iva,
+        total: it.total,
+        moneda: it.moneda || fullQuote.moneda || 'USD',
+      }));
+      const { error: itemsError } = await supabase.from('quotation_items').insert(itemsPayload);
+      if (itemsError) {
+        console.error('Error guardando ítems de cotización en Supabase:', itemsError);
+        throw new Error(itemsError.message || 'No se pudieron guardar los conceptos de la cotización.');
       }
-    } catch (err) {
-      console.warn('Advertencia al sincronizar cotización en Supabase:', err);
     }
 
     const index = list.findIndex((q) => q.id === quotationId || q.consecutivo === fullQuote.consecutivo);
@@ -495,9 +537,23 @@ export const QuotationService = {
   },
 
   async deleteQuotation(id: string): Promise<void> {
-    try {
-      await supabase.from('quotations').delete().eq('id', id);
-    } catch {}
+    if (isValidUuid(id)) {
+      const { error: itemsDelErr } = await supabase
+        .from('quotation_items')
+        .delete()
+        .eq('quotation_id', id);
+      if (itemsDelErr) {
+        console.error('Error eliminando ítems de cotización:', itemsDelErr);
+      }
+      const { error: quoteDelErr } = await supabase
+        .from('quotations')
+        .delete()
+        .eq('id', id);
+      if (quoteDelErr) {
+        console.error('Error eliminando cotización:', quoteDelErr);
+        throw new Error(quoteDelErr.message || 'No se pudo eliminar la cotización en Supabase.');
+      }
+    }
 
     const list = await this.getQuotations();
     const filtered = list.filter((q) => q.id !== id);

@@ -3,9 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plane,
   Plus,
-  Search,
   ArrowRight,
 } from 'lucide-react';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { AwbService } from '../services/awbService';
 import type { AirWaybill } from '../types/awb';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
@@ -128,35 +128,17 @@ export default function AwbListPage() {
       </div>
 
       {/* FILTER & SEARCH BAR */}
-      <div className="erp-filter-bar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0">
-          {(['all', 'emitida', 'borrador', 'anulada'] as const).map((st) => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all capitalize shrink-0 ${
-                statusFilter === st ? 'erp-btn-primary' : 'erp-btn-secondary'
-              }`}
-            >
-              {st === 'all' ? STRINGS.common.all : statusLabel(st)}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative flex-1 sm:max-w-xs">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            placeholder={STRINGS.awb.searchPlaceholderList}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={(['all', 'emitida', 'borrador', 'anulada'] as const).map((st) => ({
+          value: st,
+          label: st === 'all' ? STRINGS.common.all : statusLabel(st),
+        }))}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.awb.searchPlaceholderList}
+      />
 
       {/* MOBILE AWB CARDS VIEW (< md) */}
       <div className="md:hidden space-y-3">

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
-  Search,
   Shield,
   UserCheck,
   Check,
@@ -17,6 +16,7 @@ import type { UserProfile, Company } from '../types/shipment';
 import { useAuth } from '../context/AuthContext';
 import { PreviewPill } from '../components/common/PreviewPill';
 import { ListActionGroup } from '../components/common/ListActionGroup';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { STRINGS } from '../constants/strings';
 
 export const UsersPage: React.FC = () => {
@@ -101,14 +101,14 @@ export const UsersPage: React.FC = () => {
       setEditingUserId(null);
     } catch (err: any) {
       console.error('Error updating nickname:', err);
-      alert(err.message || 'Error al actualizar el nickname');
+      alert(err.message || STRINGS.users.errorUpdatingNickname);
     } finally {
       setSavingNickname(false);
     }
   };
 
   const handleDeleteUser = async (user: UserProfile) => {
-    if (!confirm(`${STRINGS.users.confirmDelete} ${user.email}?`)) return;
+    if (!confirm(`${STRINGS.users.confirmDelete} (${user.email})`)) return;
     try {
       const { error } = await supabase
         .from('profiles')
@@ -146,10 +146,10 @@ export const UsersPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="erp-page-title">
-            Directorio de Usuarios y Operadores
+            {STRINGS.users.title}
           </h1>
           <p className="erp-page-subtitle">
-            Control de cuentas internas, operadores y usuarios clientes asignados
+            {STRINGS.users.subtitle}
           </p>
         </div>
 
@@ -170,54 +170,18 @@ export const UsersPage: React.FC = () => {
       )}
 
       {/* Filter and search bar */}
-      <div className="erp-filter-bar">
-        <div className="relative w-full sm:w-80">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={STRINGS.users.searchPlaceholder}
-            className="erp-search-input"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          <button
-            onClick={() => setRoleFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-              roleFilter === 'all'
-                ? 'erp-btn-primary'
-                : 'erp-btn-ghost'
-            }`}
-          >
-            Todos ({users.length})
-          </button>
-          <button
-            onClick={() => setRoleFilter('internal')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-              roleFilter === 'internal'
-                ? 'erp-badge-orange'
-                : 'erp-btn-ghost'
-            }`}
-          >
-            Operadores ({users.filter((u) => u.is_internal).length})
-          </button>
-          <button
-            onClick={() => setRoleFilter('client')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-              roleFilter === 'client'
-                ? 'erp-badge-blue'
-                : 'erp-btn-ghost'
-            }`}
-          >
-            Clientes ({users.filter((u) => !u.is_internal).length})
-          </button>
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'internal', label: STRINGS.users.roleInternalBadge },
+          { value: 'client', label: STRINGS.users.roleExternalBadge },
+        ]}
+        activeTab={roleFilter}
+        onTabChange={setRoleFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.users.searchPlaceholder}
+      />
 
       {/* VISTA MÓVIL (TARJETAS) */}
       <div className="md:hidden space-y-3">
@@ -238,7 +202,13 @@ export const UsersPage: React.FC = () => {
             const isEditingThis = editingUserId === user.id;
 
             return (
-              <div key={user.id} className="erp-card space-y-3 p-4">
+              <div
+                key={user.id}
+                onClick={() => {
+                  if (!isEditingThis) handleStartEdit(user);
+                }}
+                className="erp-card erp-card-interactive space-y-3 p-4"
+              >
                 {/* Header: Email + Edit */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
@@ -251,33 +221,34 @@ export const UsersPage: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  {!isEditingThis ? (
-                    <ListActionGroup
-                      onEdit={() => handleStartEdit(user)}
-                      editTitle={STRINGS.users.editOperatorTooltip}
-                      onDelete={!isCurrent ? () => handleDeleteUser(user) : undefined}
-                      deleteTitle={STRINGS.users.deleteTooltip}
-                      className="shrink-0"
-                    />
-                  ) : (
-                    <div className="erp-action-group shrink-0">
-                      <button
-                        onClick={handleCancelEdit}
-                        className="erp-action-btn erp-action-btn-delete"
-                        title={STRINGS.users.cancelEditTooltip}
-                        aria-label={STRINGS.common.cancel}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                    {!isEditingThis ? (
+                      <ListActionGroup
+                        onEdit={() => handleStartEdit(user)}
+                        editTitle={STRINGS.users.editOperatorTooltip}
+                        onDelete={!isCurrent ? () => handleDeleteUser(user) : undefined}
+                        deleteTitle={STRINGS.users.deleteTooltip}
+                      />
+                    ) : (
+                      <div className="erp-action-group">
+                        <button
+                          onClick={handleCancelEdit}
+                          className="erp-action-btn erp-action-btn-delete"
+                          title={STRINGS.users.cancelEditTooltip}
+                          aria-label={STRINGS.common.cancel}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Nickname (editable) */}
                 <div className="text-xs">
                   <span className="font-medium mr-2" style={{ color: 'var(--text-muted)' }}>{STRINGS.users.nicknameLabel}</span>
                   {isEditingThis ? (
-                    <div className="flex items-center gap-1.5 mt-1.5">
+                    <div className="flex items-center gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="text"
                         autoFocus
@@ -315,41 +286,43 @@ export const UsersPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
                   {user.is_internal ? (
                     <span className="erp-badge-orange">
-                      <Shield className="w-3 h-3" /> Operador Interno
+                      <Shield className="w-3 h-3" /> {STRINGS.users.roleInternalBadge}
                     </span>
                   ) : (
                     <span className="erp-badge-blue">
-                      <UserCheck className="w-3 h-3" /> Cliente Externo
+                      <UserCheck className="w-3 h-3" /> {STRINGS.users.roleExternalBadge}
                     </span>
                   )}
 
                   <span className={user.status === 'inactive' ? 'erp-badge-danger' : 'erp-badge-emerald'}>
-                    {user.status === 'inactive' ? 'Inactivo' : 'Activo'}
+                    {user.status === 'inactive' ? STRINGS.common.statusInactive : STRINGS.common.statusActive}
                   </span>
 
                   {user.company_id && companies[user.company_id] ? (
-                    <PreviewPill
-                      label={companies[user.company_id]}
-                      icon={Building}
-                      variant="slate"
-                      title={`Miembros de ${companies[user.company_id]}`}
-                      subtitle={STRINGS.users.companyUsersSubtitle}
-                      modalTitle={`Miembros de ${companies[user.company_id]}`}
-                      emptyMessage="No hay otros miembros registrados en esta empresa."
-                      items={users
-                        .filter((u) => u.company_id === user.company_id)
-                        .map((u) => ({
-                          id: u.id,
-                          title: u.email,
-                          subtitle: u.nickname ? `Nickname: ${u.nickname}` : undefined,
-                          badge: {
-                            text: u.is_internal ? 'Operador' : 'Cliente',
-                            variant: u.is_internal ? 'orange' : 'blue',
-                          },
-                          icon: Users,
-                          onClick: () => navigate(`/users?search=${encodeURIComponent(u.email)}`),
-                        }))}
-                    />
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <PreviewPill
+                        label={companies[user.company_id]}
+                        icon={Building}
+                        variant="slate"
+                        title={`${STRINGS.users.membersOfPrefix} ${companies[user.company_id]}`}
+                        subtitle={STRINGS.users.companyUsersSubtitle}
+                        modalTitle={`${STRINGS.users.membersOfPrefix} ${companies[user.company_id]}`}
+                        emptyMessage={STRINGS.users.emptyCompanyMembers}
+                        items={users
+                          .filter((u) => u.company_id === user.company_id)
+                          .map((u) => ({
+                            id: u.id,
+                            title: u.email,
+                            subtitle: u.nickname ? `${STRINGS.users.nicknameLabel} ${u.nickname}` : undefined,
+                            badge: {
+                              text: u.is_internal ? STRINGS.users.roleOperatorShort : STRINGS.common.client,
+                              variant: u.is_internal ? 'orange' : 'blue',
+                            },
+                            icon: Users,
+                            onClick: () => navigate(`/users?search=${encodeURIComponent(u.email)}`),
+                          }))}
+                      />
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -394,7 +367,13 @@ export const UsersPage: React.FC = () => {
                   const isEditingThis = editingUserId === user.id;
 
                   return (
-                    <tr key={user.id} className="erp-tr">
+                    <tr
+                      key={user.id}
+                      onClick={() => {
+                        if (!isEditingThis) handleStartEdit(user);
+                      }}
+                      className="erp-tr cursor-pointer"
+                    >
                       {/* Correo / Usuario */}
                       <td className="erp-td">
                         <div className="font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
@@ -408,7 +387,7 @@ export const UsersPage: React.FC = () => {
                       </td>
 
                       {/* Nickname (editable) */}
-                      <td className="erp-td">
+                      <td className="erp-td" onClick={(e) => { if (isEditingThis) e.stopPropagation(); }}>
                         {isEditingThis ? (
                           <div className="flex items-center gap-1.5">
                             <input
@@ -460,24 +439,24 @@ export const UsersPage: React.FC = () => {
                       </td>
 
                       {/* Empresa */}
-                      <td className="erp-td">
+                      <td className="erp-td" onClick={(e) => e.stopPropagation()}>
                         {user.company_id && companies[user.company_id] ? (
                           <PreviewPill
                             label={companies[user.company_id]}
                             icon={Building}
                             variant="slate"
-                            title={`Miembros de ${companies[user.company_id]}`}
+                            title={`${STRINGS.users.membersOfPrefix} ${companies[user.company_id]}`}
                             subtitle={STRINGS.users.companyUsersSubtitle}
-                            modalTitle={`Miembros de ${companies[user.company_id]}`}
-                            emptyMessage="No hay otros miembros registrados en esta empresa."
+                            modalTitle={`${STRINGS.users.membersOfPrefix} ${companies[user.company_id]}`}
+                            emptyMessage={STRINGS.users.emptyCompanyMembers}
                             items={users
                               .filter((u) => u.company_id === user.company_id)
                               .map((u) => ({
                                 id: u.id,
                                 title: u.email,
-                                subtitle: u.nickname ? `Nickname: ${u.nickname}` : undefined,
+                                subtitle: u.nickname ? `${STRINGS.users.nicknameLabel} ${u.nickname}` : undefined,
                                 badge: {
-                                  text: u.is_internal ? 'Operador' : 'Cliente',
+                                  text: u.is_internal ? STRINGS.users.roleOperatorShort : STRINGS.common.client,
                                   variant: u.is_internal ? 'orange' : 'blue',
                                 },
                                 icon: Users,
@@ -492,12 +471,12 @@ export const UsersPage: React.FC = () => {
                       {/* Estado */}
                       <td className="erp-td">
                         <span className={user.status === 'inactive' ? 'erp-badge-danger' : 'erp-badge-emerald'}>
-                          {user.status === 'inactive' ? 'Inactivo' : 'Activo'}
+                          {user.status === 'inactive' ? STRINGS.common.statusInactive : STRINGS.common.statusActive}
                         </span>
                       </td>
 
                       {/* Acciones */}
-                      <td className="erp-td text-right whitespace-nowrap">
+                      <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {!isEditingThis ? (
                           <ListActionGroup
                             onEdit={() => handleStartEdit(user)}

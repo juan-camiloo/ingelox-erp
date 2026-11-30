@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import {
   Building2,
   Plus,
-  Search,
   Users,
   Package,
   RefreshCw,
   Loader2,
   X,
 } from 'lucide-react';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { Company } from '../types/shipment';
@@ -49,6 +49,7 @@ export const ClientsPage: React.FC = () => {
   const [thirdParties, setThirdParties] = useState<ThirdParty[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [activityFilter, setActivityFilter] = useState<'all' | 'with_shipments' | 'with_users'>('all');
 
   // Modal crear / editar empresa
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -193,7 +194,7 @@ export const ClientsPage: React.FC = () => {
   };
 
   const handleDeleteCompany = async (comp: CompanyWithStats) => {
-    if (!confirm(`${STRINGS.clients.confirmDelete} ${comp.name}?`)) return;
+    if (!confirm(`${STRINGS.clients.confirmDelete} (${comp.name})`)) return;
     try {
       const { error } = await supabase.from('companies').delete().eq('id', comp.id);
       if (error) throw error;
@@ -205,6 +206,8 @@ export const ClientsPage: React.FC = () => {
   };
 
   const filteredCompanies = companies.filter((c) => {
+    if (activityFilter === 'with_shipments' && c.shipmentCount === 0) return false;
+    if (activityFilter === 'with_users' && c.userCount === 0) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
@@ -240,21 +243,18 @@ export const ClientsPage: React.FC = () => {
       </div>
 
       {/* Search */}
-      <div className="erp-filter-bar max-w-md">
-        <div className="relative w-full">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={STRINGS.clients.searchPlaceholder}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'with_shipments', label: STRINGS.navigation.trafficControlSub },
+          { value: 'with_users', label: STRINGS.navigation.users },
+        ]}
+        activeTab={activityFilter}
+        onTabChange={setActivityFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.clients.searchPlaceholder}
+      />
 
       {/* Grid of Companies */}
       {loading ? (
@@ -271,14 +271,15 @@ export const ClientsPage: React.FC = () => {
             color: 'var(--text-muted)',
           }}
         >
-          No se encontraron empresas registradas con el criterio de búsqueda.
+          {STRINGS.clients.emptyState}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredCompanies.map((comp) => (
             <div
               key={comp.id}
-              className="erp-card erp-card-interactive flex flex-col justify-between relative hover:z-20"
+              onClick={() => handleOpenEditCompany(comp)}
+              className="erp-card erp-card-interactive flex flex-col justify-between relative hover:z-20 cursor-pointer"
             >
               <div>
                 <div className="flex items-start justify-between gap-3 mb-3">
@@ -292,18 +293,18 @@ export const ClientsPage: React.FC = () => {
                   >
                     <Building2 className="w-5 h-5" />
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs flex-wrap justify-end">
+                  <div className="flex items-center gap-1.5 text-xs flex-wrap justify-end" onClick={(e) => e.stopPropagation()}>
                     <PreviewPill
-                      label={`${comp.shipmentCount} ${comp.shipmentCount === 1 ? 'Carga' : 'Cargas'}`}
+                      label={`${comp.shipmentCount} ${comp.shipmentCount === 1 ? STRINGS.clients.shipmentSingle : STRINGS.clients.shipmentPlural}`}
                       icon={Package}
                       variant="blue"
-                      title={`Cargas de ${comp.name}`}
-                      subtitle={`${comp.shipmentCount} ${comp.shipmentCount === 1 ? 'carga registrada' : 'cargas registradas'}`}
-                      modalTitle={`Cargas Registradas — ${comp.name}`}
-                      emptyMessage="Esta empresa no tiene cargas asignadas."
+                      title={`${STRINGS.clients.shipmentsOfPrefix} ${comp.name}`}
+                      subtitle={`${comp.shipmentCount} ${comp.shipmentCount === 1 ? STRINGS.clients.registeredShipmentSingle : STRINGS.clients.registeredShipmentPlural}`}
+                      modalTitle={`${STRINGS.clients.registeredShipmentsTitle} — ${comp.name}`}
+                      emptyMessage={STRINGS.clients.emptyShipments}
                       items={(comp.shipmentsList || []).map((s) => ({
                         id: s.id,
-                        title: s.do_number || 'Sin DO',
+                        title: s.do_number || STRINGS.common.sinDo,
                         subtitle: s.origin && s.destination ? `${s.origin} → ${s.destination}` : (s.carrier || undefined),
                         badge: s.current_status
                           ? {
@@ -317,20 +318,20 @@ export const ClientsPage: React.FC = () => {
                     />
 
                     <PreviewPill
-                      label={`${comp.userCount} ${comp.userCount === 1 ? 'Usuario' : 'Usuarios'}`}
+                      label={`${comp.userCount} ${comp.userCount === 1 ? STRINGS.clients.userSingle : STRINGS.navigation.users}`}
                       icon={Users}
                       variant="emerald"
-                      title={`Usuarios de ${comp.name}`}
-                      subtitle={`${comp.userCount} ${comp.userCount === 1 ? 'usuario vinculado' : 'usuarios vinculados'}`}
-                      modalTitle={`Usuarios Vinculados — ${comp.name}`}
-                      emptyMessage="Esta empresa no tiene usuarios registrados."
+                      title={`${STRINGS.clients.usersOfPrefix} ${comp.name}`}
+                      subtitle={`${comp.userCount} ${comp.userCount === 1 ? STRINGS.clients.linkedUserSingle : STRINGS.clients.linkedUserPlural}`}
+                      modalTitle={`${STRINGS.clients.linkedUsersTitle} — ${comp.name}`}
+                      emptyMessage={STRINGS.clients.emptyUsers}
                       items={(comp.usersList || []).map((u) => ({
                         id: u.id || u.email,
                         title: u.email,
-                        subtitle: u.nickname ? `Nickname: ${u.nickname}` : undefined,
-                        meta: u.status === 'inactive' ? 'Estado: Inactivo' : 'Estado: Activo',
+                        subtitle: u.nickname ? `${STRINGS.users.nicknameLabel} ${u.nickname}` : undefined,
+                        meta: `${STRINGS.quotationCreate.statusLabel} ${u.status === 'inactive' ? STRINGS.common.statusInactive : STRINGS.common.statusActive}`,
                         badge: {
-                          text: u.is_internal ? 'Operador' : 'Cliente',
+                          text: u.is_internal ? STRINGS.users.roleOperatorShort : STRINGS.common.client,
                           variant: u.is_internal ? 'orange' : 'blue',
                         },
                         icon: Users,
@@ -352,6 +353,7 @@ export const ClientsPage: React.FC = () => {
               <div
                 className="flex items-center justify-end pt-3 mt-3"
                 style={{ borderTop: '1px solid var(--border-subtle)' }}
+                onClick={(e) => e.stopPropagation()}
               >
                 <ListActionGroup
                   onEdit={() => handleOpenEditCompany(comp)}

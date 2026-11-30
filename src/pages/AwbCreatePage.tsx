@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,7 +15,7 @@ import {
 import { AwbService } from '../services/awbService';
 import { ThirdPartyService } from '../services/commercialService';
 import { supabase } from '../lib/supabase';
-import { DraftStorage } from '../lib/draftStorage';
+import { DraftStorage, type FormDraft } from '../lib/draftStorage';
 import type { AirWaybill, HouseAwb } from '../types/awb';
 import type { ThirdParty } from '../types/commercial';
 import type { Shipment } from '../types/shipment';
@@ -39,7 +39,11 @@ export default function AwbCreatePage() {
   const [saving, setSaving] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<FormDraft<AirWaybill> | null>(null);
   const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const initialSnapshotRef = useRef<string | null>(null);
+  const isSubmittedRef = useRef(false);
   const [thirdParties, setThirdParties] = useState<ThirdParty[]>([]);
   const [availableShipments, setAvailableShipments] = useState<Shipment[]>([]);
 
@@ -76,7 +80,7 @@ export default function AwbCreatePage() {
   const [airlineCode, setAirlineCode] = useState('');
   const [awbNumber, setAwbNumber] = useState('');
   const [airlineName, setAirlineName] = useState('');
-  const [status, setStatus] = useState<'borrador' | 'emitida' | 'anulada'>('emitida');
+  const [status, setStatus] = useState<'borrador' | 'emitida' | 'anulada'>('' as any);
   const [selectedCopy, setSelectedCopy] = useState<string>('');
 
   // 2. Shipper (Remitente Master)
@@ -115,13 +119,13 @@ export default function AwbCreatePage() {
   const [by3rd, setBy3rd] = useState('');
   const [destCity, setDestCity] = useState('');
   const [flightNumber, setFlightNumber] = useState('');
-  const [flightDate, setFlightDate] = useState(new Date().toISOString().split('T')[0]);
+  const [flightDate, setFlightDate] = useState('');
 
   // 9-15. Conditions & Accounting
   const [currency, setCurrency] = useState('');
   const [chgsCode, setChgsCode] = useState('');
-  const [wtValPayment, setWtValPayment] = useState<'PPD' | 'COLL'>('PPD');
-  const [otherPayment, setOtherPayment] = useState<'PPD' | 'COLL'>('PPD');
+  const [wtValPayment, setWtValPayment] = useState<'PPD' | 'COLL'>('' as any);
+  const [otherPayment, setOtherPayment] = useState<'PPD' | 'COLL'>('' as any);
   const [declaredValueCarriage, setDeclaredValueCarriage] = useState('');
   const [declaredValueCustoms, setDeclaredValueCustoms] = useState('');
   const [amountInsurance, setAmountInsurance] = useState('');
@@ -132,7 +136,7 @@ export default function AwbCreatePage() {
   // 16. Cargo & Rating (Master)
   const [pieces, setPieces] = useState<number>();
   const [grossWeight, setGrossWeight] = useState<number>();
-  const [weightUnit, setWeightUnit] = useState<'k' | 'lb'>('k');
+  const [weightUnit, setWeightUnit] = useState<'k' | 'lb'>('' as any);
   const [rateClass, setRateClass] = useState('');
   const [commodityItemNo, setCommodityItemNo] = useState('');
   const [rateChargeType, setRateChargeType] = useState<any>('');
@@ -159,9 +163,9 @@ export default function AwbCreatePage() {
 
   // 19. Signatures
   const [shipperCert, setShipperCert] = useState('');
-  const [executedDate, setExecutedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [executedDate, setExecutedDate] = useState('');
   const [executedPlace, setExecutedPlace] = useState('');
-  const [carrierSignature, setCarrierSignature] = useState(STRINGS.awb.carrierSignatureDefault);
+  const [carrierSignature, setCarrierSignature] = useState('');
 
   // Guías Hijas (HAWBs)
   const [hawbs, setHawbs] = useState<HouseAwb[]>([]);
@@ -229,7 +233,7 @@ export default function AwbCreatePage() {
       awb_number: num,
       full_awb_number: full,
       airline_name: airlineName,
-      status,
+      status: status || 'borrador',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
 
@@ -279,7 +283,7 @@ export default function AwbCreatePage() {
       accounting_information: accountingInfo,
 
       cargo: {
-        pieces: Number(pieces) || 1,
+        pieces: Number(pieces) || 0,
         gross_weight: Number(grossWeight) || 0,
         weight_unit: weightUnit,
         length_cm: lengthCm || undefined,
@@ -291,8 +295,8 @@ export default function AwbCreatePage() {
         commodity_item_no: commodityItemNo,
         rate_charge_type: rateChargeType,
         rate_charge_value: rateChargeType === 'numeric' ? rateChargeValue : undefined,
-        rate_charge_display: rateChargeType === 'as_agreed' ? 'AS AGREED' : String(rateChargeValue),
-        total_charge_display: rateChargeType === 'as_agreed' ? 'AS AGREED' : computedWeightCharge.toFixed(2),
+        rate_charge_display: rateChargeType === 'as_agreed' ? 'AS AGREED' : rateChargeType === 'numeric' ? String(rateChargeValue) : '',
+        total_charge_display: rateChargeType === 'as_agreed' ? 'AS AGREED' : rateChargeType === 'numeric' ? computedWeightCharge.toFixed(2) : '',
         nature_and_quantity: natureAndQuantity,
       },
 
@@ -330,19 +334,62 @@ export default function AwbCreatePage() {
   ]);
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // AUTO-SAVE DRAFT (Evitar que se pierda la información si sale del formulario)
+  // AUTO-SAVE DRAFT (Solo tras cambios reales del usuario, con debounce)
   // ─────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
-    // Si ya tiene número de guía o algún dato relevante, auto-guardar cada 2 segundos
+    if (editId || !isInitialized || isSubmittedRef.current) return;
+    const current = getCurrentAwbObject();
+    const { created_at: _c, updated_at: _u, ...comparable } = current;
+    const serialized = JSON.stringify(comparable);
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = serialized;
+      return;
+    }
+    if (serialized === initialSnapshotRef.current) return;
+
+    const hasUserInput = Boolean(
+      doNumber.trim() ||
+      airlineCode.trim() ||
+      awbNumber.trim() ||
+      airlineName.trim() ||
+      shipperName.trim() ||
+      consigneeName.trim() ||
+      agentName.trim() ||
+      originCity.trim() ||
+      destCity.trim() ||
+      flightNumber.trim() ||
+      natureAndQuantity.trim() ||
+      hawbs.length > 0
+    );
+    if (!hasUserInput) return;
+
+    if (pendingDraft) setPendingDraft(null);
+
     const timer = setTimeout(() => {
-      const current = getCurrentAwbObject();
-      DraftStorage.saveDraft(draftKey, current);
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setLastSavedDraft(timeStr);
+      if (isSubmittedRef.current) return;
+      const savedAt = DraftStorage.saveDraft(draftKey, current);
+      if (savedAt) setLastSavedDraft(DraftStorage.formatSavedTime(savedAt));
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [getCurrentAwbObject, draftKey]);
+  }, [
+    editId,
+    isInitialized,
+    getCurrentAwbObject,
+    draftKey,
+    doNumber,
+    airlineCode,
+    awbNumber,
+    airlineName,
+    shipperName,
+    consigneeName,
+    agentName,
+    originCity,
+    destCity,
+    flightNumber,
+    natureAndQuantity,
+    hawbs.length,
+  ]);
 
   // Protección ante cierre accidental de pestaña
   useEffect(() => {
@@ -381,13 +428,22 @@ export default function AwbCreatePage() {
         console.error('Error cargando tráficos:', err);
       }
 
-      // 3. Revisar si hay un borrador guardado en localStorage
-      const draft = DraftStorage.getDraft<AirWaybill>(draftKey);
-      if (draft && !editId && !shipmentId) {
-        applyAwbData(draft.data);
-        const savedDate = new Date(draft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        setDraftNotice(`Se recuperó un borrador guardado automáticamente a las ${savedDate}.`);
-        return;
+      // 3. Modo Opt-In: detectar borrador guardado sin sobreescribir el formulario limpio
+      if (!editId && !shipmentId) {
+        const draft = DraftStorage.getDraft<AirWaybill>(draftKey);
+        const hasDraftData = Boolean(
+          draft?.data &&
+          (draft.data.awb_number ||
+            draft.data.do_number ||
+            draft.data.shipper_name ||
+            draft.data.consignee_name ||
+            draft.data.cargo?.nature_and_quantity)
+        );
+        if (draft && hasDraftData) {
+          setPendingDraft(draft);
+        } else if (draft) {
+          DraftStorage.clearDraft(draftKey);
+        }
       }
 
       // 4. Edición de AWB existente
@@ -395,6 +451,7 @@ export default function AwbCreatePage() {
         const existing = await AwbService.getAwbById(editId);
         if (existing) {
           applyAwbData(existing);
+          setIsInitialized(true);
           return;
         }
       }
@@ -415,6 +472,7 @@ export default function AwbCreatePage() {
           console.error('Error prellenando desde tráfico:', err);
         }
       }
+      setIsInitialized(true);
     };
 
     init();
@@ -423,13 +481,13 @@ export default function AwbCreatePage() {
   const applyAwbData = (data: AirWaybill) => {
     setId(data.id || '');
     setDoNumber(data.do_number || '');
-    setAirlineCode(data.airline_code || '729');
+    setAirlineCode(data.airline_code || '');
     setAwbNumber(data.awb_number || '');
-    setAirlineName(data.airline_name || 'Tampa Cargo S.A.S');
-    setStatus(data.status || 'emitida');
+    setAirlineName(data.airline_name || '');
+    setStatus(data.status || ('' as any));
 
-    setShipperName(data.shipper_name || 'INGELOX S.A.S.');
-    setShipperNit(data.shipper_nit || '900.526.917-1');
+    setShipperName(data.shipper_name || '');
+    setShipperNit(data.shipper_nit || '');
     setShipperAddress(data.shipper_address || '');
     setShipperPhone(data.shipper_phone || '');
     setShipperCityCountry(data.shipper_city_country || '');
@@ -444,15 +502,15 @@ export default function AwbCreatePage() {
     setConsigneeEmail(data.consignee_email || '');
     setConsigneeAccountNo(data.consignee_account_no || '');
 
-    setAgentName(data.agent_name || 'INGELOX S.A.S.');
-    setAgentNit(data.agent_nit || '900.526.917-1');
-    setAgentCityCountry(data.agent_city_country || 'Bogotá, Colombia');
-    setAgentIataCode(data.agent_iata_code || '76-1 0215/0003');
+    setAgentName(data.agent_name || '');
+    setAgentNit(data.agent_nit || '');
+    setAgentCityCountry(data.agent_city_country || '');
+    setAgentIataCode(data.agent_iata_code || '');
     setAgentAccountNo(data.agent_account_no || '');
 
-    setOriginCity(data.origin_city || 'Bogota - Colombia');
-    setOriginAirportCode(data.origin_airport_code || 'BOG');
-    setDestAirportCode(data.dest_airport_code || 'MEX');
+    setOriginCity(data.origin_city || '');
+    setOriginAirportCode(data.origin_airport_code || '');
+    setDestAirportCode(data.dest_airport_code || '');
     setAirline(data.first_carrier_acronym || '');
     setTo2nd(data.to_2nd || '');
     setBy2nd(data.by_2nd || '');
@@ -462,28 +520,28 @@ export default function AwbCreatePage() {
     setFlightNumber(data.flight_number || '');
     setFlightDate(data.flight_date || '');
 
-    setCurrency(data.currency || 'USD');
+    setCurrency(data.currency || '');
     setChgsCode(data.chgs_code || '');
-    setWtValPayment(data.wt_val_payment || 'PPD');
-    setOtherPayment(data.other_payment || 'PPD');
-    setDeclaredValueCarriage(data.declared_value_carriage || 'N.V.D.');
-    setDeclaredValueCustoms(data.declared_value_customs || 'N.C.V.');
-    setAmountInsurance(data.amount_insurance || 'N.I.L.');
-    setHandlingInformation(data.handling_information || 'ATTACHED DOCUMENTS');
-    setTrm(data.trm || 3208.66);
+    setWtValPayment(data.wt_val_payment || ('' as any));
+    setOtherPayment(data.other_payment || ('' as any));
+    setDeclaredValueCarriage(data.declared_value_carriage || '');
+    setDeclaredValueCustoms(data.declared_value_customs || '');
+    setAmountInsurance(data.amount_insurance || '');
+    setHandlingInformation(data.handling_information || '');
+    setTrm(data.trm || undefined);
     setAccountingInfo(data.accounting_information || '');
 
     if (data.cargo) {
-      setPieces(data.cargo.pieces || 1);
-      setGrossWeight(data.cargo.gross_weight || 0);
-      setWeightUnit(data.cargo.weight_unit || 'k');
+      setPieces(data.cargo.pieces || undefined);
+      setGrossWeight(data.cargo.gross_weight || undefined);
+      setWeightUnit(data.cargo.weight_unit || ('' as any));
       setLengthCm(data.cargo.length_cm || 0);
       setWidthCm(data.cargo.width_cm || 0);
       setHeightCm(data.cargo.height_cm || 0);
-      setRateClass(data.cargo.rate_class || 'Q');
+      setRateClass(data.cargo.rate_class || '');
       setCommodityItemNo(data.cargo.commodity_item_no || '');
-      setRateChargeType(data.cargo.rate_charge_type || 'numeric');
-      setRateChargeValue(data.cargo.rate_charge_value || 0.90);
+      setRateChargeType(data.cargo.rate_charge_type || '');
+      setRateChargeValue(data.cargo.rate_charge_value || 0);
       setNatureAndQuantity(data.cargo.nature_and_quantity || '');
     }
 
@@ -501,8 +559,8 @@ export default function AwbCreatePage() {
 
     setShipperCert(data.shipper_certification || '');
     setExecutedDate(data.executed_date || '');
-    setExecutedPlace(data.executed_place || 'Bogota, Colombia');
-    setCarrierSignature(data.carrier_signature || STRINGS.awb.carrierSignatureDefault);
+    setExecutedPlace(data.executed_place || '');
+    setCarrierSignature(data.carrier_signature || '');
 
     setHawbs(data.hawbs || []);
   };
@@ -590,13 +648,27 @@ export default function AwbCreatePage() {
       }
     }
 
-    setFeedbackMsg({ type: 'success', text: `Datos precargados desde la operación de tráfico DO ${ship.do_number}.` });
+    setFeedbackMsg({ type: 'success', text: `${STRINGS.awb.prefilledFromShipment} ${ship.do_number}.` });
+  };
+
+  const handleRestoreDraft = () => {
+    if (!pendingDraft?.data) return;
+    applyAwbData(pendingDraft.data);
+    setLastSavedDraft(DraftStorage.formatSavedTime(pendingDraft.savedAt));
+    setPendingDraft(null);
+    setDraftNotice(STRINGS.common.draftRestored);
+    initialSnapshotRef.current = null;
   };
 
   const handleDiscardDraft = () => {
+    const wasRestored = Boolean(draftNotice);
     DraftStorage.clearDraft(draftKey);
+    setPendingDraft(null);
     setDraftNotice(null);
-    window.location.reload();
+    setLastSavedDraft(null);
+    if (wasRestored) {
+      window.location.reload();
+    }
   };
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -690,7 +762,7 @@ export default function AwbCreatePage() {
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!awbNumber.trim()) {
-      setFeedbackMsg({ type: 'error', text: 'El número de guía aérea es obligatorio' });
+      setFeedbackMsg({ type: 'error', text: STRINGS.awb.alertAwbNumberRequired });
       setCurrentStep(1);
       return;
     }
@@ -701,12 +773,16 @@ export default function AwbCreatePage() {
     try {
       const current = getCurrentAwbObject();
       const saved = await AwbService.saveAwb(current);
+      isSubmittedRef.current = true;
       setId(saved.id);
       DraftStorage.clearDraft(draftKey);
+      setPendingDraft(null);
       setDraftNotice(null);
-      setFeedbackMsg({ type: 'success', text: `Guía aérea ${saved.full_awb_number} guardada y emitida exitosamente.` });
+      setLastSavedDraft(null);
+      setFeedbackMsg({ type: 'success', text: `${STRINGS.awb.alertAwbSavedPrefix} ${saved.full_awb_number} ${STRINGS.awb.alertAwbSavedSuffix}` });
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: `Error al guardar: ${err.message || 'Error desconocido'}` });
+      isSubmittedRef.current = false;
+      setFeedbackMsg({ type: 'error', text: `${STRINGS.common.errorSaving}: ${err.message || STRINGS.common.unknownError}` });
     } finally {
       setSaving(false);
     }
@@ -714,13 +790,14 @@ export default function AwbCreatePage() {
 
   const handleExportExcel = () => {
     const current = getCurrentAwbObject();
-    exportAwbToExcel(current, selectedCopy);
+    exportAwbToExcel(current, selectedCopy || 'ORIGINAL 3 (FOR SHIPPER)');
   };
 
   const handlePrintPdf = () => {
     const current = getCurrentAwbObject();
-    const html = buildAwbHtml(current, null, selectedCopy);
-    const title = selectedCopy === 'all'
+    const copyToUse = selectedCopy || 'ORIGINAL 3 (FOR SHIPPER)';
+    const html = buildAwbHtml(current, null, copyToUse);
+    const title = copyToUse === 'all'
       ? `AWB_${current.full_awb_number}_JUEGO_COMPLETO`
       : `AWB_${current.full_awb_number}`;
     printHtml(html, { title, orientation: 'portrait' });
@@ -729,7 +806,7 @@ export default function AwbCreatePage() {
   const previewHtmlContent = useMemo(() => {
     if (!showPreviewModal) return '';
     const current = getCurrentAwbObject();
-    return buildAwbHtml(current, null, selectedCopy);
+    return buildAwbHtml(current, null, selectedCopy || 'ORIGINAL 3 (FOR SHIPPER)');
   }, [showPreviewModal, selectedCopy, getCurrentAwbObject]);
 
   const handleDeleteCurrent = async () => {
@@ -741,10 +818,9 @@ export default function AwbCreatePage() {
 
   // Guías Hijas helpers
   const handleAddHawb = () => {
-    const nextNum = hawbs.length + 1;
     const newHawb: HouseAwb = {
       id: `hawb-${Date.now()}`,
-      hawb_number: `H-${nextNum}`,
+      hawb_number: '',
       shipper_name: '',
       shipper_nit: '',
       shipper_address: '',
@@ -755,16 +831,16 @@ export default function AwbCreatePage() {
       consignee_address: '',
       consignee_phone: '',
       consignee_city_country: '',
-      handling_information: 'ATTACHED DOCUMENTS',
-      pieces: 1,
-      gross_weight: 1,
+      handling_information: '',
+      pieces: 0,
+      gross_weight: 0,
       weight_unit: 'k',
-      chargeable_weight: 1,
-      rate_charge_display: 'AS AGREED',
-      total_charge_display: 'AS AGREED',
-      nature_and_quantity: 'GENERAL CARGO',
-      weight_charge_display: 'AS AGREED',
-      total_charges_display: 'AS AGREED',
+      chargeable_weight: 0,
+      rate_charge_display: '',
+      total_charge_display: '',
+      nature_and_quantity: '',
+      weight_charge_display: '',
+      total_charges_display: '',
     };
     setHawbs([...hawbs, newHawb]);
   };
@@ -791,11 +867,6 @@ export default function AwbCreatePage() {
               <span className="truncate">
                 {editId ? `${STRINGS.awb.editAwb} ${airlineCode}-${awbNumber}` : STRINGS.awb.newAwb}
               </span>
-              {airlineCode && awbNumber && (
-                <span className="erp-badge-orange font-mono text-xs shrink-0 tracking-wider">
-                  {airlineCode}-{awbNumber}
-                </span>
-              )}
             </h1>
             <p className="erp-page-subtitle max-w-2xl">
               {STRINGS.awb.subtitle}
@@ -806,6 +877,8 @@ export default function AwbCreatePage() {
         {/* DRAFT ALERT / AUTO-SAVE INDICATOR */}
         <DraftNoticeBanner
           lastSavedAt={lastSavedDraft}
+          pendingDraftSavedAt={pendingDraft ? DraftStorage.formatSavedTime(pendingDraft.savedAt) : null}
+          onRestore={handleRestoreDraft}
           draftNotice={draftNotice}
           onDiscard={handleDiscardDraft}
           className="lg:w-auto shrink-0"
@@ -846,7 +919,7 @@ export default function AwbCreatePage() {
             <div className="erp-card p-5 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">1</span>
-                Número de Guía Aérea (Master)
+                {STRINGS.awb.masterAwbNumberTitle}
               </h3>
 
               {/* SELECTOR DE OPERACIÓN PARA AUTOCOMPLETAR LA GUÍA AÉREA */}
@@ -913,6 +986,7 @@ export default function AwbCreatePage() {
                     onChange={(e) => setStatus(e.target.value as any)}
                     className="erp-select font-bold"
                   >
+                    <option value=""></option>
                     <option value="borrador">{STRINGS.common.statusDraft}</option>
                     <option value="emitida">{STRINGS.awb.statusIssued}</option>
                     <option value="anulada">{STRINGS.awb.statusVoided}</option>
@@ -920,13 +994,14 @@ export default function AwbCreatePage() {
                 </div>
 
                 <div className="sm:col-span-6 lg:col-span-3">
-                  <label className="erp-label">{STRINGS.awb.copySelectorTooltip}</label>
+                  <label className="erp-label">{STRINGS.awb.copyLabel}</label>
                   <select
                     value={selectedCopy}
                     onChange={(e) => setSelectedCopy(e.target.value)}
                     className="erp-select font-semibold truncate"
                     title={STRINGS.awb.copySelectorTooltip}
                   >
+                    <option value=""></option>
                     <option value="ORIGINAL 1 (FOR ISSUING CARRIER)">{STRINGS.awb.copyOriginal1}</option>
                     <option value="ORIGINAL 2 (FOR CONSIGNEE/RECEIVER)">{STRINGS.awb.copyOriginal2}</option>
                     <option value="ORIGINAL 3 (FOR SHIPPER)">{STRINGS.awb.copyOriginal3}</option>
@@ -1146,7 +1221,7 @@ export default function AwbCreatePage() {
               <div className="erp-card p-5 space-y-3 md:col-span-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">4</span>
-                  Información del Agente
+                  {STRINGS.awb.agentInfoTitle}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
@@ -1200,7 +1275,7 @@ export default function AwbCreatePage() {
             <div className="erp-card p-5 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">5</span>
-                Rutas y Vuelos
+                {STRINGS.awb.routesAndFlightsTitle}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
@@ -1329,7 +1404,7 @@ export default function AwbCreatePage() {
             <div className="erp-card p-5 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600] flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center text-[11px]">6</span>
-                Condiciones, moneda y valores declarados
+                {STRINGS.awb.conditionsCurrencyValuesTitle}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
@@ -1338,8 +1413,8 @@ export default function AwbCreatePage() {
                   <input
                     type="number"
                     step="0.01"
-                    value={trm}
-                    onChange={(e) => setTrm(parseFloat(e.target.value) || 0)}
+                    value={trm ?? ''}
+                    onChange={(e) => setTrm(e.target.value === '' ? undefined : parseFloat(e.target.value) || 0)}
                     className="erp-input font-mono text-xs"
                   />
                 </div>
@@ -1351,6 +1426,7 @@ export default function AwbCreatePage() {
                     onChange={(e) => setCurrency(e.target.value)}
                     className="erp-select text-xs font-bold"
                   >
+                    <option value=""></option>
                     <option value="USD">{STRINGS.awb.usdOption}</option>
                     <option value="COP">{STRINGS.awb.copOption}</option>
                     <option value="EUR">{STRINGS.awb.eurOption}</option>
@@ -1364,6 +1440,7 @@ export default function AwbCreatePage() {
                     onChange={(e) => setWtValPayment(e.target.value as any)}
                     className="erp-select text-xs font-bold"
                   >
+                    <option value=""></option>
                     <option value="PPD">{STRINGS.awb.ppdOption}</option>
                     <option value="COLL">{STRINGS.awb.collOption}</option>
                   </select>
@@ -1376,6 +1453,7 @@ export default function AwbCreatePage() {
                     onChange={(e) => setOtherPayment(e.target.value as any)}
                     className="erp-select text-xs font-bold"
                   >
+                    <option value=""></option>
                     <option value="PPD">{STRINGS.awb.ppdOption}</option>
                     <option value="COLL">{STRINGS.awb.collOption}</option>
                   </select>
@@ -1440,7 +1518,7 @@ export default function AwbCreatePage() {
                 <span>{STRINGS.awb.cargoRateStepLabel}</span>
               </h3>
                 <span className="text-xs font-mono font-bold text-emerald-500">
-                  {chargeableWeight} {weightUnit} PESO TARIFADO
+                  {chargeableWeight} {weightUnit} {STRINGS.awb.chargeableWeightBadge}
                 </span>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-3">
@@ -1448,8 +1526,8 @@ export default function AwbCreatePage() {
                   <input
                     type="number"
                     min="1"
-                    value={pieces}
-                    onChange={(e) => setPieces(parseInt(e.target.value) || 1)}
+                    value={pieces ?? ''}
+                    onChange={(e) => setPieces(e.target.value === '' ? undefined : parseInt(e.target.value) || 0)}
                     required
                     className="erp-input font-mono font-bold text-center"
                   />
@@ -1461,8 +1539,8 @@ export default function AwbCreatePage() {
                     type="number"
                     step="0.01"
                     min="0.1"
-                    value={grossWeight}
-                    onChange={(e) => setGrossWeight(parseFloat(e.target.value) || 0)}
+                    value={grossWeight ?? ''}
+                    onChange={(e) => setGrossWeight(e.target.value === '' ? undefined : parseFloat(e.target.value) || 0)}
                     required
                     className="erp-input font-mono font-bold"
                   />
@@ -1475,6 +1553,7 @@ export default function AwbCreatePage() {
                     onChange={(e) => setWeightUnit(e.target.value as any)}
                     className="erp-select font-bold"
                   >
+                    <option value=""></option>
                     <option value="k">{STRINGS.awb.weightUnitKg}</option>
                     <option value="lb">{STRINGS.awb.weightUnitLb}</option>
                   </select>
@@ -1506,10 +1585,10 @@ export default function AwbCreatePage() {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold flex items-center gap-1.5">
                       <Calculator className="w-3.5 h-3.5 text-[#ff6600]" />
-                      Dimensiones
+                      {STRINGS.awb.dimensionsTitle}
                     </span>
                     <span className="text-xs text-muted">
-                      Peso volumen: <strong>{computedVolumetricWeight} kg</strong>
+                      {STRINGS.awb.volumetricWeightPrefix} <strong>{computedVolumetricWeight} kg</strong>
                     </span>
                   </div>
 
@@ -1555,18 +1634,19 @@ export default function AwbCreatePage() {
                     onChange={(e) => setRateChargeType(e.target.value as any)}
                     className="erp-select text-xs font-bold"
                   >
-                    <option value="numeric">Tarifa por Kilo ({currency}/kg)</option>
+                    <option value=""></option>
+                    <option value="numeric">{STRINGS.awb.ratePerKiloOption} ({currency || 'USD'}/kg)</option>
                     <option value="as_agreed">{STRINGS.awb.rateChargeAsAgreed}</option>
                   </select>
                 </div>
 
                 {rateChargeType === 'numeric' && (
                   <div className="sm:col-span-4">
-                    <label className="erp-label">Rate / Charge ({currency}/kg)</label>
+                    <label className="erp-label">{STRINGS.awb.rateChargePerKgLabel} ({currency}/kg)</label>
                     <input
                       type="number"
                       step="0.01"
-                      value={rateChargeValue}
+                      value={rateChargeValue || ''}
                       onChange={(e) => setRateChargeValue(parseFloat(e.target.value) || 0)}
                       className="erp-input font-mono font-bold"
                     />
@@ -1597,7 +1677,7 @@ export default function AwbCreatePage() {
             {/* 17 y 18. Otros Cargos & Costos */}
             <div className="erp-card p-5 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600]">
-                17 y 18. Otros Cargos & Costos de Liquidación
+                {STRINGS.awb.otherChargesSectionTitle}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
@@ -1609,7 +1689,7 @@ export default function AwbCreatePage() {
                       onClick={() => handleCalcFs(0.26)}
                       className="text-[10px] text-[#ff6600] underline font-bold"
                     >
-                      Calcular FS (0.26/kg)
+                      {STRINGS.awb.calcFsBtn}
                     </button>
                   </div>
                   <input
@@ -1626,7 +1706,7 @@ export default function AwbCreatePage() {
                   <input
                     type="number"
                     step="0.01"
-                    value={dueCarrierPrepaid}
+                    value={dueCarrierPrepaid || ''}
                     onChange={(e) => setDueCarrierPrepaid(parseFloat(e.target.value) || 0)}
                     className="erp-input font-mono text-xs"
                   />
@@ -1637,7 +1717,7 @@ export default function AwbCreatePage() {
                   <input
                     type="number"
                     step="0.01"
-                    value={dueAgentPrepaid}
+                    value={dueAgentPrepaid || ''}
                     onChange={(e) => setDueAgentPrepaid(parseFloat(e.target.value) || 0)}
                     className="erp-input font-mono text-xs"
                   />
@@ -1667,13 +1747,13 @@ export default function AwbCreatePage() {
                 {/* Gran Total */}
                 <div className="sm:col-span-12 p-4 rounded-xl bg-surface-raised border flex items-center justify-between" style={{ borderColor: 'var(--border-default)' }}>
                   <div>
-                    <span className="text-xs font-bold uppercase text-muted">18. Total Liquidación Master ({currency})</span>
+                    <span className="text-xs font-bold uppercase text-muted">{STRINGS.awb.masterSettlementTotalTitle} ({currency})</span>
                     <span className="text-xl font-mono font-bold block text-[#ff6600]">
                       {rateChargeType === 'as_agreed' ? 'AS AGREED' : `${currency} ${computedTotalPrepaid.toFixed(2)}`}
                     </span>
                   </div>
                   <div className="text-right text-xs text-muted">
-                    <span>{STRINGS.awb.paymentModePrefix} <strong>{wtValPayment === 'PPD' ? 'PREPAGO (PPD)' : 'AL COBRO (COLL)'}</strong></span>
+                    <span>{STRINGS.awb.paymentModePrefix} <strong>{wtValPayment === 'PPD' ? STRINGS.awb.paymentModePpd : STRINGS.awb.paymentModeColl}</strong></span>
                   </div>
                 </div>
               </div>
@@ -1689,10 +1769,10 @@ export default function AwbCreatePage() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#ff6600]">
-                  Guías Hijas Consolidadas
+                  {STRINGS.awb.consolidatedHouseAwbsTitle}
                 </h3>
                 <p className="text-xs text-muted">
-                  Datos de las guías de cada cliente individual consolidadas bajo esta Guía Master.
+                  {STRINGS.awb.consolidatedHouseAwbsDesc}
                 </p>
               </div>
 
@@ -1710,7 +1790,7 @@ export default function AwbCreatePage() {
               <div className="erp-card p-8 text-center space-y-2">
                 <Layers className="w-8 h-8 mx-auto text-muted opacity-40" />
                 <p className="text-xs text-muted font-semibold">
-                  No hay Guías Hijas añadidas a esta Guía Master.
+                  {STRINGS.awb.emptyHouseAwbs}
                 </p>
                 <button
                   type="button"
@@ -1727,7 +1807,7 @@ export default function AwbCreatePage() {
                   <div key={h.id} className="erp-card p-5 space-y-4 relative border-l-4 border-l-[#ff6600]">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--border-subtle)' }}>
                       <div className="flex items-center gap-2 flex-wrap text-xs font-mono font-bold text-[#ff6600]">
-                        <span>DATOS DE LA GUÍA HIJA {idx + 1} — No. Guía Hija:</span>
+                        <span>{STRINGS.awb.houseAwbDataPrefix} {idx + 1} {STRINGS.awb.houseAwbNumberPrefix}</span>
                         <input
                           type="text"
                           value={h.hawb_number}
@@ -1837,10 +1917,10 @@ export default function AwbCreatePage() {
                           <label className="text-[10px] text-muted font-bold block">{STRINGS.awb.houseAwbPiecesTitle}</label>
                           <input
                             type="number"
-                            value={h.pieces}
+                            value={h.pieces || ''}
                             onChange={(e) => {
                               const updated = [...hawbs];
-                              updated[idx].pieces = parseInt(e.target.value) || 1;
+                              updated[idx].pieces = parseInt(e.target.value) || 0;
                               setHawbs(updated);
                             }}
                             className="erp-input text-xs font-mono"
@@ -1851,7 +1931,7 @@ export default function AwbCreatePage() {
                           <input
                             type="number"
                             step="0.1"
-                            value={h.gross_weight}
+                            value={h.gross_weight || ''}
                             onChange={(e) => {
                               const updated = [...hawbs];
                               updated[idx].gross_weight = parseFloat(e.target.value) || 0;
@@ -1951,6 +2031,7 @@ export default function AwbCreatePage() {
                   className="erp-select text-xs py-1 px-2.5 w-auto max-w-[200px] sm:max-w-[240px] font-semibold truncate"
                   title={STRINGS.awb.copySelectorTooltip}
                 >
+                  <option value=""></option>
                   <option value="ORIGINAL 1 (FOR ISSUING CARRIER)">{STRINGS.awb.copyOriginal1}</option>
                   <option value="ORIGINAL 2 (FOR CONSIGNEE/RECEIVER)">{STRINGS.awb.copyOriginal2}</option>
                   <option value="ORIGINAL 3 (FOR SHIPPER)">{STRINGS.awb.copyOriginal3}</option>

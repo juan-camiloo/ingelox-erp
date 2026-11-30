@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
-  Search,
 } from 'lucide-react';
 import type { ShippingInstruction } from '../types/commercial';
 import { ShippingInstructionService } from '../services/commercialService';
@@ -10,6 +9,7 @@ import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { buildInstructionHtml } from '../templates/instructionPdfTemplate';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { ListActionGroup } from '../components/common/ListActionGroup';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { STRINGS } from '../constants/strings';
 
 export const InstructionsPage: React.FC = () => {
@@ -17,6 +17,7 @@ export const InstructionsPage: React.FC = () => {
   const [instructions, setInstructions] = useState<ShippingInstruction[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'borrador' | 'finalizada'>('all');
   const navigate = useNavigate();
 
   const { printHtml } = usePdfGenerator();
@@ -56,12 +57,13 @@ export const InstructionsPage: React.FC = () => {
   };
 
   const handleDelete = async (inst: ShippingInstruction) => {
-    if (!confirm(`¿Eliminar la instrucción de embarque ${inst.do_number} de ${inst.cliente}?`)) return;
+    if (!confirm(`${STRINGS.instructions.confirmDelete} (${inst.do_number} — ${inst.cliente})`)) return;
     await ShippingInstructionService.deleteInstruction(inst.id);
     await loadInstructions();
   };
 
   const filtered = instructions.filter((i) => {
+    if (statusFilter !== 'all' && i.estado !== statusFilter) return false;
     if (!searchQuery.trim()) return true;
     const term = searchQuery.toLowerCase();
     return (
@@ -95,21 +97,18 @@ export const InstructionsPage: React.FC = () => {
       </div>
 
       {/* FILTROS Y BÚSQUEDA */}
-      <div className="erp-filter-bar">
-        <div className="relative w-full max-w-md">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            placeholder={STRINGS.instructions.searchPlaceholder}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'borrador', label: STRINGS.common.statusDraft },
+          { value: 'finalizada', label: STRINGS.instructionCreate.statusFinished },
+        ]}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.instructions.searchPlaceholder}
+      />
 
       {/* MOBILE CARDS VIEW (< md) */}
       <div className="md:hidden space-y-3">
@@ -135,7 +134,7 @@ export const InstructionsPage: React.FC = () => {
                     {inst.do_number}
                   </div>
                   <div className="text-[10px] font-sans font-medium uppercase" style={{ color: 'var(--text-muted)' }}>
-                    {inst.via} · {inst.modalidad || 'General'}
+                    {inst.via} · {inst.modalidad || STRINGS.common.generalCategory}
                   </div>
                 </div>
 
@@ -231,12 +230,16 @@ export const InstructionsPage: React.FC = () => {
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={8} className="text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No hay instrucciones registradas. Crea una nueva instrucción o importa desde el sistema.
+                  {STRINGS.instructions.emptyState}
                 </td>
               </tr>
             ) : (
               filtered.map((inst) => (
-                <tr key={inst.id} className="erp-tr">
+                <tr
+                  key={inst.id}
+                  className="erp-tr cursor-pointer"
+                  onClick={() => navigate(`/instructions/new?id=${inst.id}`)}
+                >
                   <td className="erp-td font-mono font-bold whitespace-nowrap" style={{ color: 'var(--brand-orange)' }}>
                     {inst.do_number}
                   </td>
@@ -252,7 +255,7 @@ export const InstructionsPage: React.FC = () => {
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>{inst.comercial}</div>
-                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Cotización: {inst.oferta || '--'}</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{STRINGS.instructions.offerPrefix} {inst.oferta || '--'}</div>
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     <div className="text-[11px] font-bold" style={{ color: 'var(--text-primary)' }}>{inst.via}</div>
@@ -265,7 +268,7 @@ export const InstructionsPage: React.FC = () => {
                       className="font-mono text-[11px]"
                     />
                   </td>
-                  <td className="erp-td whitespace-nowrap">
+                  <td className="erp-td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <select
                       value={inst.estado}
                       onChange={(e) => handleChangeStatus(inst, e.target.value as 'borrador' | 'finalizada')}
@@ -279,7 +282,7 @@ export const InstructionsPage: React.FC = () => {
                       <option value="finalizada">{STRINGS.instructionCreate.statusFinished}</option>
                     </select>
                   </td>
-                  <td className="erp-td text-right whitespace-nowrap">
+                  <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <ListActionGroup
                       onEdit={() => navigate(`/instructions/new?id=${inst.id}`)}
                       editTitle={STRINGS.instructions.editTooltip}

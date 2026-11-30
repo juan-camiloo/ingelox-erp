@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const ts = require('typescript');
 
 const srcDir = path.resolve(__dirname, '../src');
 const stringsJsonPath = path.resolve(srcDir, 'constants/strings.json');
@@ -48,7 +49,9 @@ const FORBIDDEN_TERMS = [
 const ALLOWED_LITERALS = new Set([
   'USD', 'COP', 'EUR', 'BKG', 'KG', 'CBM', 'N/A', 'ID', 'DO', 'BL', 'AWB', 'HBL', 'MBL',
   'TERRESTRE', 'AEREO', 'MARITIMO', 'EXPORTACION', 'IMPORTACION', 'NACIONAL',
-  'NIT', 'CC', 'CE', 'PA', 'TI', 'S', 'N', 'PPD', 'COLL'
+  'NIT', 'CC', 'CE', 'PA', 'TI', 'S', 'N', 'PPD', 'COLL', 'DRAFT', 'OP', 'FILE', 'KB',
+  'AS AGREED', 'PREPAID', 'COLLECT', 'HBL-', 'DO:', 'NIT:', 'ATD:', 'ATA:', '(NIT:', '(kg)', '/kg)',
+  '1 USD = $', '1 EUR = $', 'kg', 'pzs'
 ]);
 
 function getAllFiles(dir, exts = ['.ts', '.tsx']) {
@@ -156,6 +159,41 @@ fileContents.filter(f => f.file.endsWith('.tsx')).forEach(({ relPath, content })
       });
     }
   });
+
+  // D. Auditoría AST (TypeScript Compiler API) para textos JSX multilínea y atributos UI
+  const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  function visitAst(node) {
+    if (ts.isJsxText(node)) {
+      const text = node.getText(sf).replace(/\s+/g, ' ').trim();
+      if (text && /[a-zA-ZáéíóúñÁÉÍÓÚÑ]/.test(text) && !ALLOWED_LITERALS.has(text) && !/^\d+([.,]\d+)?\s*(d|kg|lb|%)?$/i.test(text)) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        violations.push({
+          source: `${relPath}:${line + 1}`,
+          type: 'Texto JSX Hardcodeado (AST)',
+          detail: `"${text}"`,
+          code: text,
+        });
+      }
+    } else if (ts.isJsxAttribute(node)) {
+      const attrName = node.name.getText(sf);
+      if (['placeholder', 'title', 'aria-label', 'label', 'subtitle', 'emptyMessage', 'editTitle', 'deleteTitle', 'pdfTitle'].includes(attrName)) {
+        if (node.initializer && ts.isStringLiteral(node.initializer)) {
+          const val = node.initializer.text.trim();
+          if (val.length > 1 && /[a-zA-ZáéíóúñÁÉÍÓÚÑ]/.test(val) && !ALLOWED_LITERALS.has(val)) {
+            const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+            violations.push({
+              source: `${relPath}:${line + 1}`,
+              type: `Atributo ${attrName} Hardcodeado (AST)`,
+              detail: `${attrName}="${val}"`,
+              code: `${attrName}="${val}"`,
+            });
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visitAst);
+  }
+  visitAst(sf);
 });
 
 // 3.1. Auditoría de Invocaciones de STRINGS (Claves Inexistentes en strings.json)

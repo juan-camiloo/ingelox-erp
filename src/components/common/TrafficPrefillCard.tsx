@@ -44,7 +44,7 @@ export const TrafficPrefillCard: React.FC<TrafficPrefillCardProps> = ({
         <option value="">{STRINGS.common.selectShipmentPlaceholder}</option>
         {shipments.map((s) => (
           <option key={s.id} value={s.id}>
-            DO: {s.do_number} — {s.carrier || defaultCarrierText || STRINGS.common.transportAir} ({s.origin || '--'} ➔ {s.destination || '--'}) [Cliente: {s.consignee || s.exporter || '--'}]
+            DO: {s.do_number} — {s.carrier || defaultCarrierText || STRINGS.common.transportAir} ({s.origin || '--'} ➔ {s.destination || '--'}) [{STRINGS.common.client}: {s.consignee || s.exporter || '--'}]
           </option>
         ))}
       </select>

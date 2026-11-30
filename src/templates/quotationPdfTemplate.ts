@@ -39,11 +39,6 @@ export function buildQuotationHtml(quotation: Quotation): string {
   if (quotation.trm_eur && quotation.trm_eur > 0) {
     trmBadges.push(`TRM EUR: <strong>$ ${formatNum(quotation.trm_eur)} COP</strong>`);
   }
-  const trmBannerHtml = trmBadges.length > 0 ? `
-    <div style="margin-top: 8px; margin-bottom: 10px; padding: 6px 10px; background: #F8FAFC; border: 1px solid #CBD5E1; font-size: 8pt; border-radius: 4px;">
-      <span style="font-weight: bold; text-transform: uppercase;">Tasas de Cambio de referencia: </span> &nbsp;&nbsp; ${trmBadges.join(' &nbsp;&nbsp;|&nbsp;&nbsp; ')}
-    </div>
-  ` : '';
 
   const normalizedEntries = quotation.totales_normalizados
     ? Object.entries(quotation.totales_normalizados)
@@ -264,8 +259,6 @@ export function buildQuotationHtml(quotation: Quotation): string {
     <strong>Estimado cliente</strong><br>
     Atendiendo su amable solicitud, nos permitimos enviar propuesta comercial de acuerdo a sus necesidades y datos informados. Esperamos atentos sus comentarios e instrucciones. ¡Es un gusto poder servirle!
   </div>
-
-  ${trmBannerHtml}
 
   <!-- TABLA DE CONCEPTOS -->
   <table class="data-grid">

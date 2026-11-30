@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Receipt,
   Plus,
-  Search,
   X,
   Save,
 } from 'lucide-react';
@@ -12,6 +11,7 @@ import type { BillingConcept } from '../types/commercial';
 import { BillingConceptService } from '../services/commercialService';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { ListActionGroup } from '../components/common/ListActionGroup';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { STRINGS } from '../constants/strings';
 
 export const BillingConceptsPage: React.FC = () => {
@@ -19,6 +19,7 @@ export const BillingConceptsPage: React.FC = () => {
   const [concepts, setConcepts] = useState<BillingConcept[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [vatFilter, setVatFilter] = useState<'all' | 'iva' | 'no_iva'>('all');
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -27,10 +28,10 @@ export const BillingConceptsPage: React.FC = () => {
   const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
   const [aplicaIva, setAplicaIva] = useState(false);
-  const [porcentajeIva, setPorcentajeIva] = useState(19);
-  const [moneda, setMoneda] = useState<'USD' | 'COP' | 'EUR'>('USD');
+  const [porcentajeIva, setPorcentajeIva] = useState(0);
+  const [moneda, setMoneda] = useState<'USD' | 'COP' | 'EUR'>('' as any);
   const [valorSugerido, setValorSugerido] = useState<number>(0);
-  const [categoria, setCategoria] = useState('Flete');
+  const [categoria, setCategoria] = useState('');
   const [saving, setSaving] = useState(false);
 
   const loadConcepts = async () => {
@@ -55,26 +56,26 @@ export const BillingConceptsPage: React.FC = () => {
   }, [searchParams]);
 
   const handleDeleteConcept = async (concept: BillingConcept) => {
-    if (!confirm(`¿Eliminar el concepto "${concept.nombre}" (${concept.codigo})?\nEsta acción no se puede deshacer.`)) {
+    if (!confirm(`${STRINGS.billingConcepts.confirmDelete} "${concept.nombre}" (${concept.codigo})`)) {
       return;
     }
     try {
       await BillingConceptService.deleteConcept(concept.id);
       await loadConcepts();
     } catch (err: any) {
-      alert(`Error al eliminar: ${err.message || 'No se pudo eliminar el concepto'}`);
+      alert(err.message || STRINGS.billingConcepts.errorDeleting);
     }
   };
 
   const handleOpenCreateModal = () => {
     setEditingConcept(null);
-    setCodigo('IN - ');
+    setCodigo('');
     setNombre('');
     setAplicaIva(false);
     setPorcentajeIva(0);
-    setMoneda('USD');
+    setMoneda('' as any);
     setValorSugerido(0);
-    setCategoria('Flete');
+    setCategoria('');
     setShowModal(true);
   };
 
@@ -102,7 +103,7 @@ export const BillingConceptsPage: React.FC = () => {
         nombre: nombre.trim(),
         aplica_iva: aplicaIva,
         porcentaje_iva: aplicaIva ? Number(porcentajeIva) || 19 : 0,
-        moneda_default: moneda,
+        moneda_default: moneda || 'USD',
         valor_sugerido: Number(valorSugerido) || 0,
         categoria: categoria.trim(),
       });
@@ -110,13 +111,15 @@ export const BillingConceptsPage: React.FC = () => {
       setShowModal(false);
       await loadConcepts();
     } catch (err: any) {
-      alert(err.message || 'Error al guardar concepto');
+      alert(err.message || STRINGS.common.errorSaving);
     } finally {
       setSaving(false);
     }
   };
 
   const filtered = concepts.filter((c) => {
+    if (vatFilter === 'iva' && !c.aplica_iva) return false;
+    if (vatFilter === 'no_iva' && c.aplica_iva) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return c.codigo.toLowerCase().includes(q) || c.nombre.toLowerCase().includes(q);
@@ -140,35 +143,36 @@ export const BillingConceptsPage: React.FC = () => {
       </div>
 
       {/* BARRA DE BÚSQUEDA */}
-      <div className="erp-filter-bar">
-        <div className="relative w-full max-w-md">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            placeholder={STRINGS.billingConcepts.searchPlaceholder}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'iva', label: STRINGS.common.vat },
+          { value: 'no_iva', label: STRINGS.billingConcepts.badgeNoVat },
+        ]}
+        activeTab={vatFilter}
+        onTabChange={setVatFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.billingConcepts.searchPlaceholder}
+      />
 
       {/* VISTA MÓVIL (TARJETAS) */}
       <div className="md:hidden space-y-3">
         {loading ? (
           <div className="erp-card text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-            Cargando catálogo de conceptos...
+            {STRINGS.billingConcepts.loadingConcepts}
           </div>
         ) : filtered.length === 0 ? (
           <div className="erp-card text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-            No hay conceptos que coincidan con la búsqueda.
+            {STRINGS.billingConcepts.emptyState}
           </div>
         ) : (
           filtered.map((item) => (
-            <div key={item.id} className="erp-card space-y-3 p-4">
+            <div
+              key={item.id}
+              onClick={() => handleOpenEditModal(item)}
+              className="erp-card erp-card-interactive space-y-3 p-4"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <span className="font-mono font-bold text-xs" style={{ color: 'var(--brand-orange)' }}>
@@ -178,17 +182,18 @@ export const BillingConceptsPage: React.FC = () => {
                     {item.nombre}
                   </h3>
                 </div>
-                <ListActionGroup
-                  onEdit={() => handleOpenEditModal(item)}
-                  editTitle={STRINGS.billingConcepts.editConceptTooltip}
-                  onDelete={() => handleDeleteConcept(item)}
-                  deleteTitle={STRINGS.billingConcepts.deleteFromCatalogTooltip}
-                  className="shrink-0"
-                />
+                <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                  <ListActionGroup
+                    onEdit={() => handleOpenEditModal(item)}
+                    editTitle={STRINGS.billingConcepts.editConceptTooltip}
+                    onDelete={() => handleDeleteConcept(item)}
+                    deleteTitle={STRINGS.billingConcepts.deleteFromCatalogTooltip}
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
-                <span className="erp-badge-slate">{item.categoria || 'General'}</span>
+                <span className="erp-badge-slate">{item.categoria || STRINGS.common.generalCategory}</span>
                 {item.aplica_iva ? (
                   <span className="erp-badge-orange">{STRINGS.common.vat} ({item.porcentaje_iva}%)</span>
                 ) : (
@@ -236,12 +241,16 @@ export const BillingConceptsPage: React.FC = () => {
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No hay conceptos que coincidan con la búsqueda.
+                  {STRINGS.billingConcepts.emptyState}
                 </td>
               </tr>
             ) : (
               filtered.map((item) => (
-                <tr key={item.id} className="erp-tr">
+                <tr
+                  key={item.id}
+                  className="erp-tr cursor-pointer"
+                  onClick={() => handleOpenEditModal(item)}
+                >
                   <td className="erp-td font-mono font-bold whitespace-nowrap" style={{ color: 'var(--brand-orange)' }}>
                     <MarqueeText
                       text={item.codigo}
@@ -257,7 +266,7 @@ export const BillingConceptsPage: React.FC = () => {
                     />
                   </td>
                   <td className="erp-td whitespace-nowrap">
-                    <span className="erp-badge-slate">{item.categoria || 'General'}</span>
+                    <span className="erp-badge-slate">{item.categoria || STRINGS.common.generalCategory}</span>
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     {item.aplica_iva ? (
@@ -274,7 +283,7 @@ export const BillingConceptsPage: React.FC = () => {
                       ? `${item.moneda_default} ${item.valor_sugerido.toLocaleString('es-CO')}`
                       : '--'}
                   </td>
-                  <td className="erp-td text-right whitespace-nowrap">
+                  <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <ListActionGroup
                       onEdit={() => handleOpenEditModal(item)}
                       editTitle={STRINGS.billingConcepts.editConceptTooltip}
@@ -300,7 +309,7 @@ export const BillingConceptsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 shrink-0" style={{ color: 'var(--brand-orange)' }} />
                 <h2 className="erp-page-title text-base uppercase tracking-wider">
-                  {editingConcept ? 'Editar Concepto de Facturación' : 'Nuevo Concepto'}
+                  {editingConcept ? STRINGS.billingConcepts.editModalTitle : STRINGS.billingConcepts.newConcept}
                 </h2>
               </div>
               <button
@@ -346,6 +355,7 @@ export const BillingConceptsPage: React.FC = () => {
                     onChange={(e) => setCategoria(e.target.value)}
                     className="erp-select"
                   >
+                    <option value=""></option>
                     <option value="Flete">{STRINGS.billingConcepts.catFreight}</option>
                     <option value="Terrestre">{STRINGS.common.transportLand}</option>
                     <option value="Portuario/Aeroportuario">{STRINGS.billingConcepts.catPortAirport}</option>
@@ -364,6 +374,7 @@ export const BillingConceptsPage: React.FC = () => {
                     onChange={(e) => setMoneda(e.target.value as any)}
                     className="erp-select font-mono"
                   >
+                    <option value=""></option>
                     <option value="USD">{STRINGS.billingConcepts.currUsd}</option>
                     <option value="COP">{STRINGS.billingConcepts.currCop}</option>
                     <option value="EUR">{STRINGS.billingConcepts.currEur}</option>
@@ -378,7 +389,7 @@ export const BillingConceptsPage: React.FC = () => {
                     type="number"
                     min={0}
                     step="any"
-                    value={valorSugerido}
+                    value={valorSugerido || ''}
                     onChange={(e) => setValorSugerido(parseFloat(e.target.value) || 0)}
                     className="erp-input font-mono"
                   />
@@ -390,7 +401,7 @@ export const BillingConceptsPage: React.FC = () => {
                     type="number"
                     min={0}
                     max={100}
-                    value={porcentajeIva}
+                    value={porcentajeIva || ''}
                     onChange={(e) => setPorcentajeIva(parseInt(e.target.value, 10) || 0)}
                     disabled={!aplicaIva}
                     className="erp-input font-mono"

@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
-  Search,
 } from 'lucide-react';
 import type { Quotation } from '../types/commercial';
 import { QuotationService } from '../services/commercialService';
@@ -10,6 +9,7 @@ import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { buildQuotationHtml } from '../templates/quotationPdfTemplate';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { ListActionGroup } from '../components/common/ListActionGroup';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { STRINGS } from '../constants/strings';
 
 export const QuotationsPage: React.FC = () => {
@@ -17,6 +17,7 @@ export const QuotationsPage: React.FC = () => {
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'borrador' | 'enviada' | 'aprobada' | 'rechazada'>('all');
   const navigate = useNavigate();
   const { printHtml } = usePdfGenerator();
 
@@ -52,12 +53,13 @@ export const QuotationsPage: React.FC = () => {
   };
 
   const handleDelete = async (q: Quotation) => {
-    if (!confirm(`¿Eliminar la cotización ${q.consecutivo} de ${q.cliente_nombre}?`)) return;
+    if (!confirm(`${STRINGS.quotations.confirmDelete} (${q.consecutivo} — ${q.cliente_nombre})`)) return;
     await QuotationService.deleteQuotation(q.id);
     await loadQuotations();
   };
 
   const filtered = quotations.filter((q) => {
+    if (statusFilter !== 'all' && q.estado !== statusFilter) return false;
     if (!searchQuery.trim()) return true;
     const term = searchQuery.toLowerCase();
     return (
@@ -91,18 +93,20 @@ export const QuotationsPage: React.FC = () => {
       </div>
 
       {/* FILTROS Y BÚSQUEDA */}
-      <div className="erp-filter-bar">
-        <div className="relative w-full max-w-md">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-disabled)' }} />
-          <input
-            type="text"
-            placeholder={STRINGS.quotations.searchPlaceholder}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'borrador', label: STRINGS.common.statusDraft },
+          { value: 'enviada', label: STRINGS.quotationCreate.statusSent },
+          { value: 'aprobada', label: STRINGS.quotationCreate.statusApproved },
+          { value: 'rechazada', label: STRINGS.quotationCreate.statusRejected },
+        ]}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.quotations.searchPlaceholder}
+      />
 
       {/* MOBILE CARDS VIEW (< md) */}
       <div className="md:hidden space-y-3">
@@ -130,15 +134,15 @@ export const QuotationsPage: React.FC = () => {
                   <div className="text-[10px] font-sans font-medium uppercase" style={{ color: 'var(--text-muted)' }}>
                     {quote.tipo_embarque
                       ? quote.tipo_embarque === 'EXPORTACION'
-                        ? 'X · Expo'
+                        ? STRINGS.quotations.badgeExpo
                         : quote.tipo_embarque === 'IMPORTACION'
-                        ? 'M · Impo'
-                        : 'N · Nacional'
+                        ? STRINGS.quotations.badgeImpo
+                        : STRINGS.quotations.badgeNational
                       : quote.consecutivo.startsWith('X')
-                      ? 'X · Expo'
+                      ? STRINGS.quotations.badgeExpo
                       : quote.consecutivo.startsWith('M')
-                      ? 'M · Impo'
-                      : 'N · Nacional'}
+                      ? STRINGS.quotations.badgeImpo
+                      : STRINGS.quotations.badgeNational}
                   </div>
                 </div>
 
@@ -248,39 +252,43 @@ export const QuotationsPage: React.FC = () => {
             {loading ? (
               <tr>
                 <td colSpan={9} className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
-                  Cargando cotizaciones...
+                  {STRINGS.common.loading}
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={9} className="text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No hay cotizaciones registradas. Crea una nueva para comenzar.
+                  {STRINGS.quotations.emptyState}
                 </td>
               </tr>
             ) : (
               filtered.map((quote) => (
-                <tr key={quote.id} className="erp-tr">
+                <tr
+                  key={quote.id}
+                  className="erp-tr cursor-pointer"
+                  onClick={() => navigate(`/quotations/new?id=${quote.id}`)}
+                >
                   <td className="erp-td font-mono font-bold whitespace-nowrap" style={{ color: 'var(--brand-orange)' }}>
                     <div>{quote.consecutivo}</div>
                     <div className="text-[9px] font-sans font-medium uppercase mt-0.5" style={{ color: 'var(--text-muted)' }}>
                       {quote.tipo_embarque
                         ? quote.tipo_embarque === 'EXPORTACION'
-                          ? 'X · Expo'
+                          ? STRINGS.quotations.badgeExpo
                           : quote.tipo_embarque === 'IMPORTACION'
-                          ? 'M · Impo'
-                          : 'N · Nacional'
+                          ? STRINGS.quotations.badgeImpo
+                          : STRINGS.quotations.badgeNational
                         : quote.consecutivo.startsWith('X')
-                        ? 'X · Expo'
+                        ? STRINGS.quotations.badgeExpo
                         : quote.consecutivo.startsWith('M')
-                        ? 'M · Impo'
+                        ? STRINGS.quotations.badgeImpo
                         : quote.consecutivo.startsWith('N')
-                        ? 'N · Nacional'
+                        ? STRINGS.quotations.badgeNational
                         : ''}
                     </div>
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     <div className="text-[11px]" style={{ color: 'var(--text-primary)' }}>{quote.fecha}</div>
-                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Val: {quote.validez}</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{STRINGS.quotations.validUntilPrefix} {quote.validez}</div>
                   </td>
                   <td className="erp-td">
                     <MarqueeText
@@ -318,7 +326,7 @@ export const QuotationsPage: React.FC = () => {
                       </div>
                     )}
                   </td>
-                  <td className="erp-td whitespace-nowrap">
+                  <td className="erp-td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <select
                       value={quote.estado}
                       onChange={(e) => handleChangeStatus(quote, e.target.value as any)}
@@ -348,7 +356,7 @@ export const QuotationsPage: React.FC = () => {
                       <option value="rechazada">{STRINGS.quotationCreate.statusRejected}</option>
                     </select>
                   </td>
-                  <td className="erp-td text-right whitespace-nowrap">
+                  <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <ListActionGroup
                       onEdit={() => navigate(`/quotations/new?id=${quote.id}`)}
                       editTitle={STRINGS.quotations.editTooltip}

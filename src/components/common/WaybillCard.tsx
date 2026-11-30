@@ -103,7 +103,7 @@ export const WaybillCard: React.FC<WaybillCardProps> = ({
       {/* Transportador y ruta */}
       <div className="grid grid-cols-2 gap-2 text-xs pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
         <div className="min-w-0">
-          <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentCreate.carrier}</span>
+          <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.carrierLabel}</span>
           <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
             {carrierName || '--'}
           </div>

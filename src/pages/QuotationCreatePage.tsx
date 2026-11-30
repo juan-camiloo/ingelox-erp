@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
@@ -17,7 +17,7 @@ import {
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildQuotationHtml } from '../templates/quotationPdfTemplate';
-import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
+import { DraftStorage, saveFormDraft, getFormDraft, clearFormDraft, type FormDraft } from '../lib/draftStorage';
 import { STRINGS } from '../constants/strings';
 import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 import DocumentDetailToolbar from '../components/common/DocumentDetailToolbar';
@@ -32,21 +32,22 @@ export const QuotationCreatePage: React.FC = () => {
   const [quotationId, setQuotationId] = useState(() => editId || `quote-${Date.now()}`);
   const [isEditing, setIsEditing] = useState(Boolean(editId));
   const [draftRestored, setDraftRestored] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<FormDraft<any> | null>(null);
+  const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const initialSnapshotRef = useRef<string | null>(null);
+  const isSubmittedRef = useRef(false);
   const [consecutivo, setConsecutivo] = useState('');
-  const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
-  const [validez, setValidez] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    return d.toISOString().split('T')[0];
-  });
+  const [fecha, setFecha] = useState('');
+  const [validez, setValidez] = useState('');
   const [formaPago, setFormaPago] = useState('');
   const [vendedor, setVendedor] = useState('');
   const [atencion, setAtencion] = useState('');
-  const [estado, setEstado] = useState<Quotation['estado']>('borrador');
+  const [estado, setEstado] = useState<Quotation['estado']>('' as any);
 
   // Segmentación según tipo y vía de embarque (X - expo, M - impo, N - nacional)
-  const [tipoEmbarque, setTipoEmbarque] = useState<'EXPORTACION' | 'IMPORTACION' | 'NACIONAL'>('NACIONAL');
-  const [via, setVia] = useState<'TERRESTRE' | 'AEREO' | 'MARITIMO'>('TERRESTRE');
+  const [tipoEmbarque, setTipoEmbarque] = useState<'EXPORTACION' | 'IMPORTACION' | 'NACIONAL'>('' as any);
+  const [via, setVia] = useState<'TERRESTRE' | 'AEREO' | 'MARITIMO'>('' as any);
   const [isConsecutivoManual, setIsConsecutivoManual] = useState(false);
 
   // Cliente / Tercero
@@ -63,14 +64,14 @@ export const QuotationCreatePage: React.FC = () => {
   // Ítems cotizados (cada uno con su moneda independiente)
   const [items, setItems] = useState<QuotationItem[]>([]);
 
-  const [moneda, setMoneda] = useState<'USD' | 'COP' | 'EUR'>('USD');
+  const [moneda, setMoneda] = useState<'USD' | 'COP' | 'EUR'>('' as any);
   const [observaciones, setObservaciones] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Normalización multimoneda y TRM
-  const [monedasMostrar, setMonedasMostrar] = useState<('USD' | 'COP' | 'EUR')[]>(['USD']);
-  const [trmUsd, setTrmUsd] = useState<number>(4150);
-  const [trmEur, setTrmEur] = useState<number>(4500);
+  const [monedasMostrar, setMonedasMostrar] = useState<('USD' | 'COP' | 'EUR')[]>([]);
+  const [trmUsd, setTrmUsd] = useState<number>(0);
+  const [trmEur, setTrmEur] = useState<number>(0);
 
   const applyThirdParty = useCallback((p: ThirdParty) => {
     setSelectedThirdPartyId(p.id);
@@ -99,20 +100,20 @@ export const QuotationCreatePage: React.FC = () => {
         if (existing) {
           setIsEditing(true);
           setQuotationId(existing.id);
-          setConsecutivo(existing.consecutivo);
-          setFecha(existing.fecha);
-          setValidez(existing.validez);
-          setFormaPago(existing.forma_pago);
-          setVendedor(existing.vendedor);
-          setAtencion(existing.atencion);
+          setConsecutivo(existing.consecutivo || '');
+          setFecha(existing.fecha || '');
+          setValidez(existing.validez || '');
+          setFormaPago(existing.forma_pago || '');
+          setVendedor(existing.vendedor || '');
+          setAtencion(existing.atencion || '');
           setSelectedThirdPartyId(existing.tercero_id || '');
-          setClienteNombre(existing.cliente_nombre);
-          setClienteNit(existing.cliente_nit);
-          setClienteDireccion(existing.cliente_direccion);
-          setClienteTelefono(existing.cliente_telefono);
+          setClienteNombre(existing.cliente_nombre || '');
+          setClienteNit(existing.cliente_nit || '');
+          setClienteDireccion(existing.cliente_direccion || '');
+          setClienteTelefono(existing.cliente_telefono || '');
           setMoneda(existing.moneda || 'USD');
           setObservaciones(existing.observaciones || '');
-          setEstado(existing.estado);
+          setEstado(existing.estado || 'borrador');
 
           if (existing.tipo_embarque) setTipoEmbarque(existing.tipo_embarque);
           if (existing.via) setVia(existing.via);
@@ -135,10 +136,7 @@ export const QuotationCreatePage: React.FC = () => {
         }
       }
 
-      // Cotización nueva: calcular consecutivo según tipo inicial
-      let currentTipo: 'EXPORTACION' | 'IMPORTACION' | 'NACIONAL' = 'NACIONAL';
-      let currentFecha = new Date().toISOString().split('T')[0];
-
+      // Cotización nueva: restaurar borrador únicamente si existe información guardada
       if (!editId) {
         const thirdPartyIdParam = searchParams.get('thirdPartyId');
         if (thirdPartyIdParam) {
@@ -146,54 +144,95 @@ export const QuotationCreatePage: React.FC = () => {
           if (found) {
             handleSelectThirdParty(found);
           }
-        }
-
-        const draft = loadFormDraft<any>('quotation_create');
-        if (draft) {
-          if (draft.clienteNombre) setClienteNombre(draft.clienteNombre);
-          if (draft.clienteNit) setClienteNit(draft.clienteNit);
-          if (draft.clienteDireccion) setClienteDireccion(draft.clienteDireccion);
-          if (draft.clienteTelefono) setClienteTelefono(draft.clienteTelefono);
-          if (draft.selectedThirdPartyId) setSelectedThirdPartyId(draft.selectedThirdPartyId);
-          if (draft.vendedor) setVendedor(draft.vendedor);
-          if (draft.atencion) setAtencion(draft.atencion);
-          if (draft.formaPago) setFormaPago(draft.formaPago);
-          if (draft.items && draft.items.length > 0) setItems(draft.items);
-          if (draft.moneda) setMoneda(draft.moneda);
-          if (draft.observaciones) setObservaciones(draft.observaciones);
-          if (draft.estado) setEstado(draft.estado);
-          if (draft.trmUsd) setTrmUsd(draft.trmUsd);
-          if (draft.trmEur) setTrmEur(draft.trmEur);
-          if (draft.monedasMostrar) setMonedasMostrar(draft.monedasMostrar);
-          if (draft.tipoEmbarque) {
-            setTipoEmbarque(draft.tipoEmbarque);
-            currentTipo = draft.tipoEmbarque;
+        } else {
+          // Modo Opt-In: detectar si existe un borrador reciente con datos reales sin rellenar automáticamente
+          const draft = getFormDraft<any>('quotation_create');
+          const d = draft?.data;
+          const hasDraftData = Boolean(
+            d &&
+              (d.clienteNombre ||
+                d.observaciones ||
+                (Array.isArray(d.items) && d.items.length > 0) ||
+                d.consecutivo ||
+                d.tipoEmbarque)
+          );
+          if (draft && hasDraftData) {
+            setPendingDraft(draft);
+          } else if (draft) {
+            clearFormDraft('quotation_create');
           }
-          if (draft.via) setVia(draft.via);
-          if (draft.fecha) currentFecha = draft.fecha;
-          if (draft.consecutivo) {
-            setConsecutivo(draft.consecutivo);
-            setIsConsecutivoManual(true);
-          }
-          setDraftRestored(true);
-        } else if (parties.length > 0) {
-          applyThirdParty(parties[0]);
         }
       }
-
-      if (!editId && (!consecutivo || !isConsecutivoManual)) {
-        const nextConsecutive = await QuotationService.generateNextConsecutive(currentTipo, currentFecha);
-        setConsecutivo(nextConsecutive);
-      }
+      setIsInitialized(true);
     }
     init();
   }, [editId, applyThirdParty]);
 
-  // Auto-guardado de borrador en sessionStorage
+  const handleRestoreDraft = () => {
+    const draft = pendingDraft?.data;
+    if (!draft) return;
+    if (draft.clienteNombre) setClienteNombre(draft.clienteNombre);
+    if (draft.clienteNit) setClienteNit(draft.clienteNit);
+    if (draft.clienteDireccion) setClienteDireccion(draft.clienteDireccion);
+    if (draft.clienteTelefono) setClienteTelefono(draft.clienteTelefono);
+    if (draft.selectedThirdPartyId) setSelectedThirdPartyId(draft.selectedThirdPartyId);
+    if (draft.vendedor) setVendedor(draft.vendedor);
+    if (draft.atencion) setAtencion(draft.atencion);
+    if (draft.formaPago) setFormaPago(draft.formaPago);
+    if (draft.items && draft.items.length > 0) setItems(draft.items);
+    if (draft.moneda) setMoneda(draft.moneda);
+    if (draft.observaciones) setObservaciones(draft.observaciones);
+    if (draft.estado) setEstado(draft.estado);
+    if (draft.trmUsd) setTrmUsd(draft.trmUsd);
+    if (draft.trmEur) setTrmEur(draft.trmEur);
+    if (draft.monedasMostrar) setMonedasMostrar(draft.monedasMostrar);
+    if (draft.tipoEmbarque) setTipoEmbarque(draft.tipoEmbarque);
+    if (draft.via) setVia(draft.via);
+    if (draft.fecha) setFecha(draft.fecha);
+    if (draft.consecutivo) {
+      setConsecutivo(draft.consecutivo);
+      setIsConsecutivoManual(true);
+    }
+    setLastSavedDraft(DraftStorage.formatSavedTime(pendingDraft.savedAt));
+    setPendingDraft(null);
+    setDraftRestored(true);
+    initialSnapshotRef.current = null;
+  };
+
+  const handleDiscardDraft = () => {
+    clearFormDraft('quotation_create');
+    setPendingDraft(null);
+    setLastSavedDraft(null);
+    if (draftRestored) {
+      setDraftRestored(false);
+      setSelectedThirdPartyId('');
+      setClienteNombre('');
+      setClienteNit('');
+      setClienteDireccion('');
+      setClienteTelefono('');
+      setVendedor('');
+      setAtencion('');
+      setFormaPago('');
+      setItems([]);
+      setMoneda('' as any);
+      setObservaciones('');
+      setEstado('' as any);
+      setTrmUsd(0);
+      setTrmEur(0);
+      setMonedasMostrar([]);
+      setTipoEmbarque('' as any);
+      setVia('' as any);
+      setFecha('');
+      setConsecutivo('');
+      setIsConsecutivoManual(false);
+      initialSnapshotRef.current = null;
+    }
+  };
+
+  // Auto-guardado de borrador únicamente tras cambios reales del usuario (con debounce)
   useEffect(() => {
-    if (editId) return;
-    if (!clienteNombre && !observaciones && items.length === 0) return;
-    saveFormDraft('quotation_create', {
+    if (editId || !isInitialized || isSubmittedRef.current) return;
+    const payload = {
       consecutivo,
       fecha,
       tipoEmbarque,
@@ -213,17 +252,38 @@ export const QuotationCreatePage: React.FC = () => {
       trmUsd,
       trmEur,
       monedasMostrar,
-    });
-  }, [editId, consecutivo, fecha, tipoEmbarque, via, clienteNombre, clienteNit, clienteDireccion, clienteTelefono, selectedThirdPartyId, vendedor, atencion, formaPago, items, moneda, observaciones, estado, trmUsd, trmEur, monedasMostrar]);
+    };
+    const serialized = JSON.stringify(payload);
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = serialized;
+      return;
+    }
+    if (serialized === initialSnapshotRef.current) return;
+    if (!clienteNombre && !observaciones && items.length === 0 && !consecutivo && !tipoEmbarque) return;
 
-  const handleTipoEmbarqueChange = async (newTipo: 'EXPORTACION' | 'IMPORTACION' | 'NACIONAL') => {
-    setTipoEmbarque(newTipo);
+    if (pendingDraft) setPendingDraft(null);
+
+    const timer = setTimeout(() => {
+      if (isSubmittedRef.current) return;
+      const savedAt = saveFormDraft('quotation_create', payload);
+      if (savedAt) setLastSavedDraft(DraftStorage.formatSavedTime(savedAt));
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [editId, isInitialized, consecutivo, fecha, tipoEmbarque, via, clienteNombre, clienteNit, clienteDireccion, clienteTelefono, selectedThirdPartyId, vendedor, atencion, formaPago, items, moneda, observaciones, estado, trmUsd, trmEur, monedasMostrar]);
+
+  const handleTipoEmbarqueChange = async (newTipo: 'EXPORTACION' | 'IMPORTACION' | 'NACIONAL' | '') => {
+    setTipoEmbarque(newTipo as any);
+    if (!newTipo) return;
     // Sugerencia de vía habitual
     if (newTipo === 'NACIONAL' && via !== 'TERRESTRE') {
       setVia('TERRESTRE');
     }
     if (!isEditing || !isConsecutivoManual) {
-      const next = await QuotationService.generateNextConsecutive(newTipo, fecha);
+      const next = await QuotationService.generateNextConsecutive(
+        newTipo,
+        fecha || new Date().toISOString().split('T')[0]
+      );
       setConsecutivo(next);
       setIsConsecutivoManual(false);
     }
@@ -231,7 +291,7 @@ export const QuotationCreatePage: React.FC = () => {
 
   const handleFechaChange = async (newFecha: string) => {
     setFecha(newFecha);
-    if (!isEditing && !isConsecutivoManual) {
+    if (!isEditing && !isConsecutivoManual && tipoEmbarque) {
       const next = await QuotationService.generateNextConsecutive(tipoEmbarque, newFecha);
       setConsecutivo(next);
     }
@@ -251,20 +311,17 @@ export const QuotationCreatePage: React.FC = () => {
   };
 
   const handleAddItem = () => {
-    const defaultConcept = billingConcepts[0];
-    const defaultMoneda = defaultConcept?.moneda_default || moneda || 'USD';
     const newItem: QuotationItem = {
       id: String(Date.now()),
       orden: items.length + 1,
-      cantidad: 1,
-      concepto: defaultConcept?.codigo || 'IN - SERVICIO LOGISTICO',
-      valor_unitario: defaultConcept?.valor_sugerido || 0,
-      subtotal: defaultConcept?.valor_sugerido || 0,
-      iva: defaultConcept?.aplica_iva ? (defaultConcept?.valor_sugerido || 0) * 0.19 : 0,
-      total: defaultConcept?.valor_sugerido || 0,
-      moneda: defaultMoneda,
+      cantidad: 0,
+      concepto: '',
+      valor_unitario: 0,
+      subtotal: 0,
+      iva: 0,
+      total: 0,
+      moneda: '' as any,
     };
-    newItem.total = newItem.subtotal + newItem.iva;
     setItems([...items, newItem]);
   };
 
@@ -376,7 +433,7 @@ export const QuotationCreatePage: React.FC = () => {
     total_iva: primaryTotals.total_iva,
     total: primaryTotals.total,
     moneda: primaryMoneda,
-    estado,
+    estado: estado || 'borrador',
     items,
     trm_usd: trmUsd,
     trm_eur: trmEur,
@@ -403,11 +460,13 @@ export const QuotationCreatePage: React.FC = () => {
     setSaving(true);
     try {
       await QuotationService.saveQuotation(currentQuotationObject);
+      isSubmittedRef.current = true;
       setIsEditing(true);
       clearFormDraft('quotation_create');
       navigate('/quotations');
     } catch (err: any) {
-      alert(err.message || 'Error al guardar cotización');
+      isSubmittedRef.current = false;
+      alert(err.message || STRINGS.common.errorSaving);
     } finally {
       setSaving(false);
     }
@@ -419,17 +478,17 @@ export const QuotationCreatePage: React.FC = () => {
 
   const handlePreviewPdf = () => {
     const html = buildQuotationHtml(currentQuotationObject);
-    previewHtml(html, `Cotización ${consecutivo}`);
+    previewHtml(html, `${STRINGS.navigation.quotations} ${consecutivo}`);
   };
 
   const handlePrintPdf = () => {
     const html = buildQuotationHtml(currentQuotationObject);
-    printHtml(html, { title: `Cotización ${consecutivo}` });
+    printHtml(html, { title: `${STRINGS.navigation.quotations} ${consecutivo}` });
   };
 
   const handleDeleteCurrent = async () => {
     if (!isEditing) return;
-    if (!confirm(`${STRINGS.quotations.deleteTooltip} ${consecutivo}?`)) return;
+    if (!confirm(`${STRINGS.quotations.confirmDelete} (${consecutivo})`)) return;
     await QuotationService.deleteQuotation(quotationId);
     navigate('/quotations');
   };
@@ -454,11 +513,11 @@ export const QuotationCreatePage: React.FC = () => {
         </div>
 
         <DraftNoticeBanner
-          draftNotice={draftRestored ? STRINGS.quotationCreate.draftRestoredMsg : null}
-          onDiscard={() => {
-            clearFormDraft('quotation_create');
-            setDraftRestored(false);
-          }}
+          lastSavedAt={lastSavedDraft}
+          pendingDraftSavedAt={pendingDraft ? DraftStorage.formatSavedTime(pendingDraft.savedAt) : null}
+          onRestore={handleRestoreDraft}
+          draftNotice={draftRestored ? STRINGS.common.draftRestored : null}
+          onDiscard={handleDiscardDraft}
           className="lg:w-auto shrink-0"
         />
       </div>
@@ -467,7 +526,7 @@ export const QuotationCreatePage: React.FC = () => {
       <div className="erp-card space-y-4">
         <div className="flex items-center justify-between pb-2" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
-            1. Datos de la Propuesta & Cliente
+            {STRINGS.quotationCreate.section1Title}
           </h2>
           <div className="flex items-center gap-2">
             <label className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{STRINGS.quotationCreate.statusLabel}</label>
@@ -476,6 +535,7 @@ export const QuotationCreatePage: React.FC = () => {
               onChange={(e) => setEstado(e.target.value as any)}
               className="erp-select text-xs font-bold uppercase py-1 px-2"
             >
+              <option value=""></option>
               <option value="borrador">{STRINGS.common.statusDraft}</option>
               <option value="enviada">{STRINGS.quotationCreate.statusSent}</option>
               <option value="aprobada">{STRINGS.quotationCreate.statusApproved}</option>
@@ -513,6 +573,7 @@ export const QuotationCreatePage: React.FC = () => {
               onChange={(e) => handleTipoEmbarqueChange(e.target.value as any)}
               className="erp-select font-bold"
             >
+              <option value=""></option>
               <option value="NACIONAL">{STRINGS.quotationCreate.operationTypeNational}</option>
               <option value="EXPORTACION">{STRINGS.quotationCreate.opExport}</option>
               <option value="IMPORTACION">{STRINGS.quotationCreate.opImport}</option>
@@ -526,6 +587,7 @@ export const QuotationCreatePage: React.FC = () => {
               onChange={(e) => setVia(e.target.value as any)}
               className="erp-select font-bold"
             >
+              <option value=""></option>
               <option value="TERRESTRE">{STRINGS.common.transportLand}</option>
               <option value="AEREO">{STRINGS.common.transportAir}</option>
               <option value="MARITIMO">{STRINGS.common.transportMaritime}</option>
@@ -640,7 +702,7 @@ export const QuotationCreatePage: React.FC = () => {
         <div className="flex items-center justify-between pb-2" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
-              2. Conceptos Cotizados
+              {STRINGS.quotationCreate.section2Title}
             </h2>
           </div>
           <button onClick={handleAddItem} className="erp-btn-primary py-1 px-3 text-[11px]">
@@ -700,18 +762,19 @@ export const QuotationCreatePage: React.FC = () => {
                   <input
                     type="number"
                     min={1}
-                    value={item.cantidad}
-                    onChange={(e) => handleItemChange(index, 'cantidad', parseFloat(e.target.value) || 1)}
+                    value={item.cantidad || ''}
+                    onChange={(e) => handleItemChange(index, 'cantidad', parseFloat(e.target.value) || 0)}
                     className="erp-input text-center font-mono text-xs"
                   />
                 </div>
                 <div>
                   <label className="erp-label text-[9px] mb-1">{STRINGS.quotationCreate.currency}</label>
                   <select
-                    value={item.moneda || 'USD'}
+                    value={item.moneda || ''}
                     onChange={(e) => handleItemChange(index, 'moneda', e.target.value)}
                     className="erp-select text-center font-mono font-bold text-xs"
                   >
+                    <option value=""></option>
                     <option value="USD">USD</option>
                     <option value="COP">COP</option>
                     <option value="EUR">EUR</option>
@@ -723,7 +786,7 @@ export const QuotationCreatePage: React.FC = () => {
                     type="number"
                     min={0}
                     step="0.01"
-                    value={item.valor_unitario}
+                    value={item.valor_unitario || ''}
                     onChange={(e) => handleItemChange(index, 'valor_unitario', parseFloat(e.target.value) || 0)}
                     className="erp-input text-right font-mono text-xs"
                   />
@@ -733,12 +796,12 @@ export const QuotationCreatePage: React.FC = () => {
               {/* IVA and Total Breakdown */}
               <div className="grid grid-cols-2 gap-2 pt-2 items-center" style={{ borderTop: '1px solid var(--border-subtle)' }}>
                 <div>
-                  <label className="erp-label text-[9px] mb-0.5">{STRINGS.common.vat} ({item.moneda || 'USD'})</label>
+                  <label className="erp-label text-[9px] mb-0.5">{STRINGS.common.vat} {item.moneda ? `(${item.moneda})` : ''}</label>
                   <input
                     type="number"
                     min={0}
                     step="0.01"
-                    value={item.iva}
+                    value={item.iva || ''}
                     onChange={(e) => handleItemChange(index, 'iva', parseFloat(e.target.value) || 0)}
                     className="erp-input text-right font-mono text-xs"
                   />
@@ -746,10 +809,10 @@ export const QuotationCreatePage: React.FC = () => {
                 <div className="text-right">
                   <span className="erp-label text-[9px] mb-0.5">{STRINGS.common.total}</span>
                   <div className="font-mono font-bold text-sm" style={{ color: 'var(--brand-orange-text)' }}>
-                    {item.moneda || 'USD'} {item.total.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {item.moneda || ''} {item.total.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                   <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                    Sub: {item.subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {STRINGS.quotationCreate.subtotalSummary} {item.subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                 </div>
               </div>
@@ -780,8 +843,8 @@ export const QuotationCreatePage: React.FC = () => {
                     <input
                       type="number"
                       min={1}
-                      value={item.cantidad}
-                      onChange={(e) => handleItemChange(index, 'cantidad', parseFloat(e.target.value) || 1)}
+                      value={item.cantidad || ''}
+                      onChange={(e) => handleItemChange(index, 'cantidad', parseFloat(e.target.value) || 0)}
                       className="erp-input p-1 text-center font-mono w-14"
                     />
                   </td>
@@ -808,10 +871,11 @@ export const QuotationCreatePage: React.FC = () => {
                   {/* MONEDA INDEPENDIENTE POR CONCEPTO */}
                   <td className="erp-td text-center">
                     <select
-                      value={item.moneda || 'USD'}
+                      value={item.moneda || ''}
                       onChange={(e) => handleItemChange(index, 'moneda', e.target.value)}
                       className="erp-select p-1 text-center font-mono font-bold text-xs"
                     >
+                      <option value=""></option>
                       <option value="USD">USD</option>
                       <option value="COP">COP</option>
                       <option value="EUR">EUR</option>
@@ -824,7 +888,7 @@ export const QuotationCreatePage: React.FC = () => {
                       type="number"
                       min={0}
                       step="0.01"
-                      value={item.valor_unitario}
+                      value={item.valor_unitario || ''}
                       onChange={(e) => handleItemChange(index, 'valor_unitario', parseFloat(e.target.value) || 0)}
                       className="erp-input p-1 text-right font-mono text-xs"
                     />
@@ -832,7 +896,7 @@ export const QuotationCreatePage: React.FC = () => {
 
                   {/* SUBTOTAL (2 DECIMALES) */}
                   <td className="erp-td text-right font-mono font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    <span className="text-[10px] text-muted mr-1">{item.moneda || 'USD'}</span>
+                    <span className="text-[10px] text-muted mr-1">{item.moneda || ''}</span>
                     {item.subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
 
@@ -842,7 +906,7 @@ export const QuotationCreatePage: React.FC = () => {
                       type="number"
                       min={0}
                       step="0.01"
-                      value={item.iva}
+                      value={item.iva || ''}
                       onChange={(e) => handleItemChange(index, 'iva', parseFloat(e.target.value) || 0)}
                       className="erp-input p-1 text-right font-mono text-xs"
                       style={{ color: 'var(--text-muted)' }}
@@ -851,7 +915,7 @@ export const QuotationCreatePage: React.FC = () => {
 
                   {/* TOTAL (2 DECIMALES) */}
                   <td className="erp-td text-right font-mono font-bold" style={{ color: 'var(--text-primary)' }}>
-                    <span className="text-[10px] text-muted mr-1">{item.moneda || 'USD'}</span>
+                    <span className="text-[10px] text-muted mr-1">{item.moneda || ''}</span>
                     {item.total.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
 
@@ -877,7 +941,7 @@ export const QuotationCreatePage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--brand-orange-text)' }}>
-              3. Tasa de Cambio
+              {STRINGS.quotationCreate.section3Title}
             </h2>
           </div>
 
@@ -912,7 +976,7 @@ export const QuotationCreatePage: React.FC = () => {
           <div className="erp-card-subtle p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--brand-orange-text)' }}>
-                <TrendingUp className="w-4 h-4" /> Tasas de Cambio de Referencia
+                <TrendingUp className="w-4 h-4" /> {STRINGS.quotationCreate.referenceExchangeRatesTitle}
               </span>
             </div>
 
@@ -930,7 +994,7 @@ export const QuotationCreatePage: React.FC = () => {
                       type="number"
                       step="0.01"
                       min="1"
-                      value={trmUsd}
+                      value={trmUsd || ''}
                       onChange={(e) => setTrmUsd(parseFloat(e.target.value) || 0)}
                       className="erp-input pl-9 font-mono font-bold text-xs"
                       placeholder={STRINGS.quotationCreate.placeholderTrmUsd}
@@ -953,7 +1017,7 @@ export const QuotationCreatePage: React.FC = () => {
                       type="number"
                       step="0.01"
                       min="1"
-                      value={trmEur}
+                      value={trmEur || ''}
                       onChange={(e) => setTrmEur(parseFloat(e.target.value) || 0)}
                       className="erp-input pl-9 font-mono font-bold text-xs"
                       placeholder={STRINGS.quotationCreate.placeholderTrmEur}
@@ -981,7 +1045,7 @@ export const QuotationCreatePage: React.FC = () => {
               >
                 <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                   <span className="font-bold text-xs uppercase flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-                    Valor en {curr}
+                    {STRINGS.quotationCreate.valueInPrefix} {curr}
                   </span>
 
                 </div>
@@ -1009,7 +1073,7 @@ export const QuotationCreatePage: React.FC = () => {
       {/* 4. OBSERVACIONES DEL EMBARQUE */}
       <div className="erp-card space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--brand-orange-text)' }}>
-          4. Observaciones Operativas de la Cotización
+          {STRINGS.quotationCreate.section4Title}
         </h2>
         <label className="erp-label">{STRINGS.common.notes}</label>
         <textarea

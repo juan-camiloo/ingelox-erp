@@ -187,7 +187,7 @@ export const ShipmentDetailPage: React.FC = () => {
 
     } catch (err: any) {
       console.error('Error loading shipment detail:', err);
-      setErrorMessage(err.message || 'Error al cargar los detalles de la carga');
+      setErrorMessage(err.message || STRINGS.shipmentDetail.errorLoadingDetails);
     } finally {
       setLoading(false);
     }
@@ -248,12 +248,12 @@ export const ShipmentDetailPage: React.FC = () => {
         });
       }
 
-      setSuccessMessage('Carga actualizada exitosamente.');
+      setSuccessMessage(STRINGS.shipmentDetail.savedSuccess);
       setIsEditing(false);
       await loadShipmentData();
     } catch (err: any) {
       console.error('Error saving shipment edit:', err);
-      setErrorMessage(err.message || 'Error al guardar los cambios');
+      setErrorMessage(err.message || STRINGS.common.errorSaving);
     } finally {
       setSaving(false);
     }
@@ -299,7 +299,7 @@ export const ShipmentDetailPage: React.FC = () => {
       await loadShipmentData();
     } catch (err: any) {
       console.error('Error adding update:', err);
-      setErrorMessage(err.message || 'Error al agregar la novedad');
+      setErrorMessage(err.message || STRINGS.shipmentDetail.errorAddingUpdate);
     } finally {
       setSavingNewUpdate(false);
     }
@@ -336,7 +336,7 @@ export const ShipmentDetailPage: React.FC = () => {
       await loadShipmentData();
     } catch (err: any) {
       console.error('Error uploading document:', err);
-      setErrorMessage(err.message || 'Error al subir el documento');
+      setErrorMessage(err.message || STRINGS.shipmentDetail.errorUploadingDoc);
     } finally {
       setUploadingDoc(false);
       if (e.target) e.target.value = '';
@@ -362,7 +362,7 @@ export const ShipmentDetailPage: React.FC = () => {
   };
 
   const handleDeleteDoc = async (doc: DocumentRecord) => {
-    if (!confirm(`¿Eliminar documento "${doc.file_name}"?`)) return;
+    if (!confirm(`${STRINGS.shipmentDetail.confirmDeleteDoc} "${doc.file_name}"?`)) return;
     try {
       const path = doc.storage_path || doc.file_path;
       if (path) {
@@ -391,7 +391,7 @@ export const ShipmentDetailPage: React.FC = () => {
       await loadShipmentData();
     } catch (err: any) {
       console.error('Error assigning company:', err);
-      alert(err.message || 'Error al asignar empresa');
+      alert(err.message || STRINGS.shipmentDetail.errorAssigningCompany);
     }
   };
 
@@ -476,38 +476,38 @@ export const ShipmentDetailPage: React.FC = () => {
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="erp-page-title font-mono">{shipment.do_number}</h1>
               <span className={opType === 'expo' ? 'erp-badge-blue' : 'erp-badge-emerald'}>
-                {opType === 'expo' ? 'Exportación' : 'Importación'}
+                {opType === 'expo' ? STRINGS.operations.filterOpExpo : STRINGS.operations.filterOpImpo}
               </span>
               <span className="erp-badge-slate">
                 {getShipmentStatusLabel(shipment.current_status)}
               </span>
 
               <PreviewPill
-                label={`${assignedCompanies.length} ${assignedCompanies.length === 1 ? 'Empresa' : 'Empresas'}`}
+                label={`${assignedCompanies.length} ${assignedCompanies.length === 1 ? STRINGS.shipmentDetail.companySingle : STRINGS.shipmentDetail.companyPlural}`}
                 icon={Building2}
                 variant="orange"
-                title={STRINGS.shipmentDetail.selectPortalCompany}
+                title={STRINGS.clients.title}
                 subtitle={`DO: ${shipment.do_number}`}
-                modalTitle={`Empresas Vinculadas — ${shipment.do_number}`}
-                emptyMessage="No hay empresas vinculadas a este embarque."
+                modalTitle={`${STRINGS.shipmentDetail.linkedCompaniesTitle} — ${shipment.do_number}`}
+                emptyMessage={STRINGS.shipmentDetail.emptyLinkedCompanies}
                 items={assignedCompanies.map((c) => ({
                   id: c.id,
                   title: c.name,
                   subtitle: c.nit ? `NIT: ${c.nit}` : undefined,
                   icon: Building2,
-                  badge: { text: 'Portal', variant: 'blue' },
+                  badge: { text: STRINGS.shipmentDetail.portalBadge, variant: 'blue' },
                   onClick: () => navigate(`/clients?search=${encodeURIComponent(c.name)}`),
                 }))}
               />
 
               <PreviewPill
-                label={`${documents.length} ${documents.length === 1 ? 'Doc' : 'Docs'}`}
+                label={`${documents.length} ${documents.length === 1 ? STRINGS.shipmentDetail.docSingle : STRINGS.shipmentDetail.docPlural}`}
                 icon={FileText}
                 variant="slate"
                 title={STRINGS.shipmentDetail.tabDocuments}
                 subtitle={`DO: ${shipment.do_number}`}
-                modalTitle={`Documentos Digitales — ${shipment.do_number}`}
-                emptyMessage="No hay documentos subidos en este embarque."
+                modalTitle={`${STRINGS.shipmentDetail.digitalDocsTitle} — ${shipment.do_number}`}
+                emptyMessage={STRINGS.shipmentDetail.emptyDocs}
                 items={documents.map((d) => ({
                   id: d.id,
                   title: d.file_name,
@@ -519,7 +519,7 @@ export const ShipmentDetailPage: React.FC = () => {
               />
             </div>
             <p className="erp-page-subtitle">
-              {shipment.consignee || shipment.exporter || 'Sin cliente asignado'} • {shipment.origin} → {shipment.destination}
+              {shipment.consignee || shipment.exporter || STRINGS.shipmentDetail.noClientAssigned} • {shipment.origin} → {shipment.destination}
             </p>
           </div>
         </div>
@@ -642,7 +642,7 @@ export const ShipmentDetailPage: React.FC = () => {
               </h2>
               {isEditing && (
                 <span className="erp-badge-orange text-[10px]">
-                  Modo Edición Activo
+                  {STRINGS.shipmentDetail.editModeActive}
                 </span>
               )}
             </div>
@@ -682,7 +682,7 @@ export const ShipmentDetailPage: React.FC = () => {
                   >
                     {statusOptions.map((st) => (
                       <option key={st.value} value={st.value}>
-                        Paso {st.step}: {st.label}
+                        {STRINGS.common.step} {st.step}: {st.label}
                       </option>
                     ))}
                   </select>
@@ -742,7 +742,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="erp-label">{STRINGS.shipmentCreate.carrier}</label>
+                  <label className="erp-label">{STRINGS.common.carrierLabel}</label>
                   <input
                     type="text"
                     value={formData.carrier}
@@ -875,10 +875,10 @@ export const ShipmentDetailPage: React.FC = () => {
                   <div className="p-3.5 rounded-xl space-y-2.5 bg-surface-raised border border-border-default">
                     <div className="flex items-center justify-between text-xs pb-2 border-b border-subtle">
                       <span className="font-bold text-[10px] uppercase tracking-wider text-muted">
-                        Partes de la Carga
+                        {STRINGS.shipmentDetail.cargoPartiesTitle}
                       </span>
                       <span className="erp-badge-slate text-[10px]">
-                        {shipment.incoterm || 'INCOTERM'} • {shipment.cargo_type || 'General'}
+                        {shipment.incoterm || STRINGS.common.incoterm} • {shipment.cargo_type || STRINGS.common.generalCategory}
                       </span>
                     </div>
                     <div>
@@ -967,7 +967,7 @@ export const ShipmentDetailPage: React.FC = () => {
                   <div className="p-3.5 rounded-xl space-y-2.5 bg-surface-raised border border-border-default">
                     <div className="flex items-center justify-between text-xs pb-2 border-b border-subtle">
                       <span className="font-bold text-[10px] uppercase tracking-wider text-muted">
-                        Ruta & Cronograma
+                        {STRINGS.shipmentDetail.routeAndScheduleTitle}
                       </span>
                       <div className="font-medium font-mono text-[11px] text-primary flex items-center gap-1">
                         <span>{shipment.origin}</span>
@@ -1012,7 +1012,7 @@ export const ShipmentDetailPage: React.FC = () => {
                     {/* Días libres e inspección */}
                     <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-subtle">
                       <div>
-                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentDetail.freeDaysBadgeDays}</span>
+                        <span className="erp-label text-[9px] mb-0.5">{STRINGS.operations.tabFreeDaysAlert}</span>
                         <div>
                           {freeDaysInfo ? (
                             <span className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-bold ${
@@ -1022,10 +1022,10 @@ export const ShipmentDetailPage: React.FC = () => {
                                 ? 'text-amber-500'
                                 : 'text-emerald-500'
                             }`}>
-                              {freeDaysInfo.remainingDays}d libres ({shipment.free_days} pactados)
+                              {freeDaysInfo.remainingDays}{STRINGS.shipmentDetail.freeDaysRemainingMobilePrefix} ({shipment.free_days} {STRINGS.shipmentDetail.agreedSuffix})
                             </span>
                           ) : shipment.free_days ? (
-                            <span className="text-[11px] font-medium text-primary">{shipment.free_days} Días</span>
+                            <span className="text-[11px] font-medium text-primary">{shipment.free_days} {STRINGS.shipmentDetail.freeDaysBadgeDays}</span>
                           ) : (
                             <span className="text-[11px] text-muted">--</span>
                           )}
@@ -1034,7 +1034,7 @@ export const ShipmentDetailPage: React.FC = () => {
                       <div>
                         <span className="erp-label text-[9px] mb-0.5">{STRINGS.shipmentDetail.customsInspectionLabel}</span>
                         <span className="text-[11px] font-medium capitalize text-primary">
-                          {shipment.inspection_status || 'Sin inspección'}
+                          {shipment.inspection_status || STRINGS.shipmentDetail.noInspection}
                         </span>
                       </div>
                     </div>
@@ -1065,7 +1065,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="erp-label mb-0.5">{STRINGS.shipmentCreate.carrier}</span>
+                  <span className="erp-label mb-0.5">{STRINGS.common.carrierLabel}</span>
                   <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                     {shipment.carrier || '--'}
                   </span>
@@ -1104,10 +1104,10 @@ export const ShipmentDetailPage: React.FC = () => {
                   <span className="font-medium">
                     {freeDaysInfo ? (
                       <span style={{ color: freeDaysInfo.isOverdue ? 'var(--color-danger)' : freeDaysInfo.isExpiringSoon ? 'var(--color-warning)' : 'var(--color-success)', fontWeight: freeDaysInfo.isOverdue ? 'bold' : 'normal' }}>
-                        {freeDaysInfo.remainingDays} Días restantes ({shipment.free_days} pactados)
+                        {freeDaysInfo.remainingDays} {STRINGS.shipmentDetail.freeDaysRemainingPrefix} ({shipment.free_days} {STRINGS.shipmentDetail.agreedSuffix})
                       </span>
                     ) : shipment.free_days ? (
-                      `${shipment.free_days} Días`
+                      `${shipment.free_days} ${STRINGS.shipmentDetail.freeDaysBadgeDays}`
                     ) : (
                       '--'
                     )}
@@ -1128,8 +1128,8 @@ export const ShipmentDetailPage: React.FC = () => {
                       {formatDateDisplay(shipment.eta)}
                     </span>
                     {overdue && (
-                      <span className="erp-badge-danger text-[9px] px-1.5 py-0.2">
-                        VENCIDO
+                      <span className="erp-badge-danger text-[9px] px-1.5 py-0.2 uppercase">
+                        {STRINGS.shipmentDetail.freeDaysBadgeOverdue}
                       </span>
                     )}
                   </div>
@@ -1159,7 +1159,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 <div>
                   <span className="erp-label mb-0.5">{STRINGS.shipmentDetail.customsInspectionLabel}</span>
                   <span className="font-medium capitalize" style={{ color: 'var(--text-primary)' }}>
-                    {shipment.inspection_status || 'Sin inspección'}
+                    {shipment.inspection_status || STRINGS.shipmentDetail.noInspection}
                   </span>
                 </div>
               </div>
@@ -1171,7 +1171,7 @@ export const ShipmentDetailPage: React.FC = () => {
           <div className="erp-card space-y-4">
             <div className="flex items-center justify-between pb-3" style={{ borderBottom: '1px solid var(--border-default)' }}>
               <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-                <Building className="w-4 h-4" /> Empresas Asociadas a la carga
+                <Building className="w-4 h-4" /> {STRINGS.shipmentDetail.associatedCompaniesTitle}
               </h2>
               <button
                 type="button"
@@ -1179,13 +1179,13 @@ export const ShipmentDetailPage: React.FC = () => {
                 className="erp-btn-ghost text-xs font-semibold"
                 style={{ color: 'var(--brand-orange-text)' }}
               >
-                <Plus className="w-3.5 h-3.5" /> Vincular Empresa
+                <Plus className="w-3.5 h-3.5" /> {STRINGS.clients.newClient}
               </button>
             </div>
 
             {assignedCompanies.length === 0 ? (
               <p className="text-xs italic" style={{ color: 'var(--text-muted)' }}>
-                Ninguna empresa está vinculada a esta carga. Los clientes de empresas asignadas podrán verla en su portal.
+                {STRINGS.shipmentDetail.noCompanyLinkedNotice}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1218,13 +1218,13 @@ export const ShipmentDetailPage: React.FC = () => {
           <div className="erp-card space-y-4">
             <div className="flex items-center justify-between pb-3" style={{ borderBottom: '1px solid var(--border-default)' }}>
               <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-                <FileCheck className="w-4 h-4" /> Documentos ({documents.length})
+                <FileCheck className="w-4 h-4" /> {STRINGS.shipmentDetail.tabDocuments} ({documents.length})
               </h2>
               <label 
                 className="erp-btn-ghost text-xs font-semibold" 
                 style={{ color: 'var(--brand-orange-text)' }}>
 
-                <Plus className="w-3.5 h-3.5" /> Subir
+                <Plus className="w-3.5 h-3.5" /> {STRINGS.shipmentDetail.uploadBtn}
 
                 <input
                   type="file"
@@ -1243,7 +1243,7 @@ export const ShipmentDetailPage: React.FC = () => {
                   color: 'var(--text-muted)',
                 }}
               >
-                No hay documentos subidos para esta carga.
+                {STRINGS.shipmentDetail.emptyDocs}
               </div>
             ) : (
               <div className="space-y-2">
@@ -1288,20 +1288,20 @@ export const ShipmentDetailPage: React.FC = () => {
           <div className="erp-card space-y-4">
             <div className="flex items-center justify-between pb-3" style={{ borderBottom: '1px solid var(--border-default)' }}>
               <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--brand-orange-text)' }}>
-                <Clock className="w-4 h-4" /> Historial de Novedades ({updates.length})
+                <Clock className="w-4 h-4" /> {STRINGS.shipmentDetail.updatesHistoryTitle} ({updates.length})
               </h2>
               <button
                 onClick={() => setShowAddUpdate(true)}
                 className="erp-btn-ghost text-xs font-semibold"
                 style={{ color: 'var(--brand-orange-text)' }}
               >
-                <Plus className="w-3.5 h-3.5" /> Reportar
+                <Plus className="w-3.5 h-3.5" /> {STRINGS.shipmentDetail.reportBtn}
               </button>
             </div>
 
             {updates.length === 0 ? (
               <p className="text-xs text-center py-6" style={{ color: 'var(--text-muted)' }}>
-                Sin eventos u observaciones registradas.
+                {STRINGS.shipmentDetail.emptyUpdates}
               </p>
             ) : (
               <div
@@ -1350,7 +1350,7 @@ export const ShipmentDetailPage: React.FC = () => {
               <div className="erp-modal-header">
                 <h3 className="erp-page-title text-base flex items-center gap-2">
                   <MessageSquare className="w-5 h-5 shrink-0" style={{ color: 'var(--brand-orange)' }} />
-                  Registrar Novedad de Tráfico
+                  {STRINGS.shipmentDetail.registerUpdateModalTitle}
                 </h3>
                 <button
                   onClick={() => setShowAddUpdate(false)}
@@ -1365,17 +1365,17 @@ export const ShipmentDetailPage: React.FC = () => {
                 <div className="erp-modal-body space-y-4">
                   <div>
                     <label className="erp-label">
-                      Cambiar Estado Operativo (Opcional)
+                      {STRINGS.shipmentDetail.changeStatusOptionalLabel}
                     </label>
                     <select
                       value={newUpdateStatus}
                       onChange={(e) => setNewUpdateStatus(e.target.value)}
                       className="erp-select"
                     >
-                      <option value="">Mantener estado actual ({getShipmentStatusLabel(shipment.current_status)})</option>
+                      <option value="">{STRINGS.shipmentDetail.keepCurrentStatusPrefix} ({getShipmentStatusLabel(shipment.current_status)})</option>
                       {statusOptions.map((st) => (
                         <option key={st.value} value={st.value}>
-                          Paso {st.step}: {st.label}
+                          {STRINGS.common.step} {st.step}: {st.label}
                         </option>
                       ))}
                     </select>
@@ -1383,7 +1383,7 @@ export const ShipmentDetailPage: React.FC = () => {
 
                   <div>
                     <label className="erp-label">
-                      Ubicación actual
+                      {STRINGS.operations.locationLabel}
                     </label>
                     <input
                       type="text"
@@ -1396,7 +1396,7 @@ export const ShipmentDetailPage: React.FC = () => {
 
                   <div>
                     <label className="erp-label">
-                      Descripción del Evento *
+                      {STRINGS.shipmentDetail.eventDescriptionLabel}
                     </label>
                     <textarea
                       required
@@ -1415,14 +1415,14 @@ export const ShipmentDetailPage: React.FC = () => {
                     onClick={() => setShowAddUpdate(false)}
                     className="erp-btn-secondary"
                   >
-                    Cancelar
+                    {STRINGS.common.cancel}
                   </button>
                   <button
                     type="submit"
                     disabled={savingNewUpdate}
                     className="erp-btn-primary"
                   >
-                    {savingNewUpdate ? 'Registrando...' : 'Registrar Novedad'}
+                    {savingNewUpdate ? STRINGS.shipmentDetail.registeringUpdate : STRINGS.shipmentDetail.registerUpdateBtn}
                   </button>
                 </div>
               </form>
@@ -1441,7 +1441,7 @@ export const ShipmentDetailPage: React.FC = () => {
               <div className="erp-modal-header">
                 <h3 className="erp-page-title text-base flex items-center gap-2">
                   <Building className="w-5 h-5 shrink-0" style={{ color: 'var(--brand-orange)' }} />
-                  Vincular Empresa a la Carga
+                  {STRINGS.shipmentDetail.linkCompanyModalTitle}
                 </h3>
                 <button
                   onClick={() => setShowAssignModal(false)}
@@ -1455,14 +1455,14 @@ export const ShipmentDetailPage: React.FC = () => {
               <div className="erp-modal-body space-y-4">
                 <div>
                   <label className="erp-label">
-                    {STRINGS.shipmentDetail.selectPortalCompany}
+                    {STRINGS.shipmentCreate.assignPortalCompanyLabel}
                   </label>
                   <select
                     value={selectedCompanyToAssign}
                     onChange={(e) => setSelectedCompanyToAssign(e.target.value)}
                     className="erp-select"
                   >
-                    <option value="">{STRINGS.shipmentDetail.selectCompanyOption}</option>
+                    <option value="">{STRINGS.shipmentDetail.selectPortalCompany}</option>
                     {allCompanies.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} {c.nit ? `(${c.nit})` : ''}
@@ -1515,7 +1515,7 @@ export const ShipmentDetailPage: React.FC = () => {
                   <div>
                     <h3 className="erp-page-title text-base">{STRINGS.shipmentDetail.institutionalReportTitle}</h3>
                     <p className="erp-page-subtitle">
-                      Plantilla oficial Ingelox ERP • DO #{shipment.do_number}
+                      {STRINGS.shipmentDetail.officialTemplatePrefix} #{shipment.do_number}
                     </p>
                   </div>
                 </div>
@@ -1535,8 +1535,8 @@ export const ShipmentDetailPage: React.FC = () => {
                     title={STRINGS.shipmentDetail.emailPreviewTitle}
                     srcDoc={generateOperationalUpdateEmail(
                       shipment,
-                      updates[0] || { status: shipment.current_status || 'activo', description: 'Operación en tránsito y seguimiento' },
-                      { recipientName: shipment.consignee || 'Cliente' }
+                      updates[0] || { status: shipment.current_status || 'activo', description: STRINGS.shipmentDetail.defaultUpdateDesc },
+                      { recipientName: shipment.consignee || STRINGS.common.client }
                     )}
                     className="w-full h-[45vh] sm:h-[380px] bg-white border-0"
                   />
@@ -1548,7 +1548,7 @@ export const ShipmentDetailPage: React.FC = () => {
                 <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   {copiedStatus === 'html' ? (
                     <span className="font-semibold flex items-center gap-1" style={{ color: 'var(--color-success)' }}>
-                      <CheckCircle2 className="w-3.5 h-3.5" /> ¡Código HTML copiado al portapapeles!
+                      <CheckCircle2 className="w-3.5 h-3.5" /> {STRINGS.shipmentDetail.htmlCopiedNotice}
                     </span>
                   ) : (
                     <span>{STRINGS.shipmentDetail.exclusiveDesignNotice}</span>

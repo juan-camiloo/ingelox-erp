@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Anchor,
@@ -25,7 +25,7 @@ import type { Shipment } from '../types/shipment';
 import { BlService } from '../services/blService';
 import { ThirdPartyService } from '../services/commercialService';
 import { supabase } from '../lib/supabase';
-import { DraftStorage } from '../lib/draftStorage';
+import { DraftStorage, type FormDraft } from '../lib/draftStorage';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
 import { useExcelGenerator } from '../hooks/useExcelGenerator';
 import { buildBlHtml } from '../templates/blPdfTemplate';
@@ -82,7 +82,11 @@ export default function BlCreatePage() {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<FormDraft<Partial<HouseBillOfLading>> | null>(null);
   const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const initialSnapshotRef = useRef<string | null>(null);
+  const isSubmittedRef = useRef(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
   // Third Parties & Tráfico marítimo disponible
@@ -115,14 +119,12 @@ export default function BlCreatePage() {
   // 1. Identificación y Control
   const [blId, setBlId] = useState(() => targetId || `bl-${Date.now()}`);
   const [blNumber, setBlNumber] = useState('');
-  const [operationType, setOperationType] = useState<'EXPORTACION' | 'IMPORTACION'>('EXPORTACION');
+  const [operationType, setOperationType] = useState<'EXPORTACION' | 'IMPORTACION'>('' as any);
   const [doNumber, setDoNumber] = useState('');
   const [bookingNumber, setBookingNumber] = useState('');
   const [dateOfIssue, setDateOfIssue] = useState('');
-  const [status, setStatus] = useState<BlStatus>('borrador');
-  const [headerNotice, setHeaderNotice] = useState(
-    "STRIPPING HANDLING AND DOCUMENTATION FEES ARE FOR SHIPPER'S ACCOUNT. ALL LOCAL CHARGES AT DESTINATION ARE FOR CONSIGNEE'S ACCOUNT."
-  );
+  const [status, setStatus] = useState<BlStatus>('' as any);
+  const [headerNotice, setHeaderNotice] = useState('');
 
   // 2. Shipper (Exportador / Remitente)
   const [shipperName, setShipperName] = useState('');
@@ -146,10 +148,10 @@ export default function BlCreatePage() {
   const [notifyEmail, setNotifyEmail] = useState('');
 
   // 5. Forwarding Agent (Agente de Carga)
-  const [agentName, setAgentName] = useState('INGELOX S.A.S.');
-  const [agentNit, setAgentNit] = useState('900.526.917-1');
-  const [agentAddress, setAgentAddress] = useState('CARRERA 61 No. 100 - 78, BOGOTA, COLOMBIA');
-  const [agentPhone, setAgentPhone] = useState('(601) 4650855');
+  const [agentName, setAgentName] = useState('');
+  const [agentNit, setAgentNit] = useState('');
+  const [agentAddress, setAgentAddress] = useState('');
+  const [agentPhone, setAgentPhone] = useState('');
 
   // 6. Routing (Ruta y Motonave)
   const [placeOfReceipt, setPlaceOfReceipt] = useState('');
@@ -165,12 +167,12 @@ export default function BlCreatePage() {
       id: `ctr-${Date.now()}`,
       container_number: '',
       seal_number: '',
-      container_type: '1 X 20 ST',
-      num_packages: 1,
-      package_type: 'CAJAS DE MADERA',
+      container_type: '',
+      num_packages: 0,
+      package_type: '',
     },
   ]);
-  const [marksAndNumbers, setMarksAndNumbers] = useState('N/M');
+  const [marksAndNumbers, setMarksAndNumbers] = useState('');
   const [descriptionOfGoods, setDescriptionOfGoods] = useState('');
   const [hsCode, setHsCode] = useState('');
   const [grossWeightKg, setGrossWeightKg] = useState<number | ''>('');
@@ -178,11 +180,11 @@ export default function BlCreatePage() {
   const [shippedOnBoardDate, setShippedOnBoardDate] = useState('');
 
   // 8. Flete y Condiciones
-  const [freightPayment, setFreightPayment] = useState<FreightPayment>('PREPAID');
-  const [releaseType, setReleaseType] = useState<BlReleaseType>('TELEX RELEASE');
+  const [freightPayment, setFreightPayment] = useState<FreightPayment>('' as any);
+  const [releaseType, setReleaseType] = useState<BlReleaseType>('' as any);
   const [numOriginals, setNumOriginals] = useState<number>(0);
   const [freightAmount, setFreightAmount] = useState<number | ''>('');
-  const [freightCurrency, setFreightCurrency] = useState('USD');
+  const [freightCurrency, setFreightCurrency] = useState('');
 
   // Objeto HouseBillOfLading actual para guardar y renderizar
   const currentBlObject: HouseBillOfLading = useMemo(() => {
@@ -306,11 +308,11 @@ export default function BlCreatePage() {
           if (existing) {
             setBlId(existing.id);
             setBlNumber(existing.bl_number);
-            setOperationType(existing.bl_number.startsWith('M') ? 'IMPORTACION' : 'EXPORTACION');
+            setOperationType(existing.bl_number ? (existing.bl_number.startsWith('M') ? 'IMPORTACION' : 'EXPORTACION') : ('' as any));
             setDoNumber(existing.do_number || '');
             setBookingNumber(existing.booking_number || '');
             setDateOfIssue(existing.date_of_issue || '');
-            setStatus(existing.status || 'borrador');
+            setStatus(existing.status || ('' as any));
             setHeaderNotice(existing.header_notice || '');
 
             setShipperName(existing.shipper_name || '');
@@ -331,10 +333,10 @@ export default function BlCreatePage() {
             setNotifyCityCountry(existing.notify_city_country || '');
             setNotifyEmail(existing.notify_email || '');
 
-            setAgentName(existing.agent_name || 'INGELOX S.A.S.');
-            setAgentNit(existing.agent_nit || '900.526.917-1');
-            setAgentAddress(existing.agent_address || 'CARRERA 61 No. 100 - 78, BOGOTA, COLOMBIA');
-            setAgentPhone(existing.agent_phone || '(601) 4650855');
+            setAgentName(existing.agent_name || '');
+            setAgentNit(existing.agent_nit || '');
+            setAgentAddress(existing.agent_address || '');
+            setAgentPhone(existing.agent_phone || '');
 
             setPlaceOfReceipt(existing.place_of_receipt || '');
             setPortOfLoading(existing.port_of_loading || '');
@@ -346,18 +348,18 @@ export default function BlCreatePage() {
             if (existing.containers && existing.containers.length > 0) {
               setContainers(existing.containers);
             }
-            setMarksAndNumbers(existing.marks_and_numbers || 'N/M');
+            setMarksAndNumbers(existing.marks_and_numbers || '');
             setDescriptionOfGoods(existing.description_of_goods || '');
             setHsCode(existing.hs_code || '');
             setGrossWeightKg(existing.gross_weight_kg ?? '');
             setMeasurementCbm(existing.measurement_cbm ?? '');
             setShippedOnBoardDate(existing.shipped_on_board_date || '');
 
-            setFreightPayment(existing.freight_payment || 'PREPAID');
-            setReleaseType(existing.release_type || 'TELEX RELEASE');
+            setFreightPayment(existing.freight_payment || ('' as any));
+            setReleaseType(existing.release_type || ('' as any));
             setNumOriginals(existing.num_originals ?? 0);
             setFreightAmount(existing.freight_amount ?? '');
-            setFreightCurrency(existing.freight_currency || 'USD');
+            setFreightCurrency(existing.freight_currency || '');
             return;
           }
         }
@@ -368,89 +370,56 @@ export default function BlCreatePage() {
           if (match) {
             handleApplyShipment(match as unknown as Shipment);
           }
-        }
-
-        // Modo nuevo BL: revisar si existe borrador guardado en localStorage
-        const draftObj = DraftStorage.getDraft<Partial<HouseBillOfLading>>('bl_new');
-        if (draftObj && draftObj.data && draftObj.data.bl_number) {
-          const draft = draftObj.data;
-          if (draft.bl_number) setBlNumber(draft.bl_number);
-          if (draft.do_number) setDoNumber(draft.do_number);
-          if (draft.booking_number) setBookingNumber(draft.booking_number);
-          if (draft.date_of_issue) setDateOfIssue(draft.date_of_issue);
-          if (draft.status) setStatus(draft.status);
-          if (draft.header_notice) setHeaderNotice(draft.header_notice);
-          if (draft.shipper_name) setShipperName(draft.shipper_name);
-          if (draft.shipper_nit) setShipperNit(draft.shipper_nit);
-          if (draft.shipper_address) setShipperAddress(draft.shipper_address);
-          if (draft.shipper_zip) setShipperZip(draft.shipper_zip);
-          if (draft.shipper_city_country) setShipperCityCountry(draft.shipper_city_country);
-          if (draft.consignee_name) setConsigneeName(draft.consignee_name);
-          if (draft.consignee_tax_id) setConsigneeTaxId(draft.consignee_tax_id);
-          if (draft.consignee_address) setConsigneeAddress(draft.consignee_address);
-          if (draft.consignee_city_country) setConsigneeCityCountry(draft.consignee_city_country);
-          if (draft.consignee_email) setConsigneeEmail(draft.consignee_email);
-          if (draft.notify_name) setNotifyName(draft.notify_name);
-          if (draft.notify_tax_id) setNotifyTaxId(draft.notify_tax_id);
-          if (draft.notify_address) setNotifyAddress(draft.notify_address);
-          if (draft.notify_city_country) setNotifyCityCountry(draft.notify_city_country);
-          if (draft.notify_email) setNotifyEmail(draft.notify_email);
-          if (draft.place_of_receipt) setPlaceOfReceipt(draft.place_of_receipt);
-          if (draft.port_of_loading) setPortOfLoading(draft.port_of_loading);
-          if (draft.port_of_discharge) setPortOfDischarge(draft.port_of_discharge);
-          if (draft.place_of_delivery) setPlaceOfDelivery(draft.place_of_delivery);
-          if (draft.ocean_vessel) setOceanVessel(draft.ocean_vessel);
-          if (draft.voyage_number) setVoyageNumber(draft.voyage_number);
-          if (draft.containers && draft.containers.length > 0) setContainers(draft.containers);
-          if (draft.marks_and_numbers) setMarksAndNumbers(draft.marks_and_numbers);
-          if (draft.description_of_goods) setDescriptionOfGoods(draft.description_of_goods);
-          if (draft.hs_code) setHsCode(draft.hs_code);
-          if (draft.gross_weight_kg) setGrossWeightKg(draft.gross_weight_kg);
-          if (draft.measurement_cbm) setMeasurementCbm(draft.measurement_cbm);
-          if (draft.shipped_on_board_date) setShippedOnBoardDate(draft.shipped_on_board_date);
-          if (draft.freight_payment) setFreightPayment(draft.freight_payment);
-          if (draft.release_type) setReleaseType(draft.release_type);
-          if (draft.num_originals !== undefined) setNumOriginals(draft.num_originals);
-          if (draft.freight_amount) setFreightAmount(draft.freight_amount);
-          if (draft.freight_currency) setFreightCurrency(draft.freight_currency);
-
-          if (draftObj.savedAt) {
-            const timeStr = new Date(draftObj.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            setLastSavedDraft(timeStr);
-          }
-          setDraftNotice(STRINGS.blCreate.draftRestoredNotice);
         } else {
-          const nextNum = await BlService.generateNextBlNumber('EXPORTACION');
-          setBlNumber(nextNum);
-          const today = new Date();
-          const months = [
-            'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
-            'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
-          ];
-          const formattedDate = `${String(today.getDate()).padStart(2, '0')}-${months[today.getMonth()]}-${today.getFullYear()}`;
-          setDateOfIssue(formattedDate);
-          setShippedOnBoardDate(formattedDate.replace(/-/g, '.'));
+          // Modo Opt-In: detectar borrador guardado en localStorage sin rellenar automáticamente
+          const draftObj = DraftStorage.getDraft<Partial<HouseBillOfLading>>('bl_new');
+          const d = draftObj?.data;
+          const hasDraftData = Boolean(
+            d &&
+              (d.bl_number ||
+                d.do_number ||
+                d.booking_number ||
+                d.shipper_name ||
+                d.consignee_name ||
+                d.ocean_vessel ||
+                d.description_of_goods)
+          );
+          if (draftObj && d && hasDraftData) {
+            setPendingDraft(draftObj);
+          } else if (draftObj) {
+            DraftStorage.clearDraft('bl_new');
+          }
         }
       } finally {
         setLoading(false);
+        setIsInitialized(true);
       }
     }
     init();
   }, [targetId, shipmentId]);
 
-  // Auto-guardado de borrador cada 1.5s
+  // Auto-guardado de borrador solo tras cambios reales del usuario (con debounce de 1.5s)
   useEffect(() => {
-    if (isEditMode) return;
-    if (!blNumber && !shipperName && !consigneeName) return;
+    if (isEditMode || !isInitialized || isSubmittedRef.current) return;
+    const { created_at: _c, updated_at: _u, ...comparable } = currentBlObject;
+    const serialized = JSON.stringify(comparable);
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = serialized;
+      return;
+    }
+    if (serialized === initialSnapshotRef.current) return;
+    if (!blNumber && !doNumber && !bookingNumber && !shipperName && !consigneeName && !oceanVessel && !descriptionOfGoods) return;
+
+    if (pendingDraft) setPendingDraft(null);
 
     const timer = setTimeout(() => {
-      DraftStorage.saveDraft('bl_new', currentBlObject);
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setLastSavedDraft(timeStr);
+      if (isSubmittedRef.current) return;
+      const savedAt = DraftStorage.saveDraft('bl_new', currentBlObject);
+      if (savedAt) setLastSavedDraft(DraftStorage.formatSavedTime(savedAt));
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [isEditMode, currentBlObject, blNumber, shipperName, consigneeName]);
+  }, [isEditMode, isInitialized, currentBlObject, blNumber, doNumber, bookingNumber, shipperName, consigneeName, oceanVessel, descriptionOfGoods]);
 
   // Protección ante recarga accidental de página
   useEffect(() => {
@@ -578,24 +547,85 @@ export default function BlCreatePage() {
     });
   };
 
+  // Restaurar borrador bajo demanda (Opt-In)
+  const handleRestoreDraft = () => {
+    const d = pendingDraft?.data;
+    if (!d) return;
+    if (d.bl_number) setBlNumber(d.bl_number);
+    if (d.bl_number) setOperationType(d.bl_number.startsWith('M') ? 'IMPORTACION' : 'EXPORTACION');
+    if (d.do_number) setDoNumber(d.do_number);
+    if (d.booking_number) setBookingNumber(d.booking_number);
+    if (d.date_of_issue) setDateOfIssue(d.date_of_issue);
+    if (d.status) setStatus(d.status);
+    if (d.header_notice) setHeaderNotice(d.header_notice);
+    if (d.shipper_name) setShipperName(d.shipper_name);
+    if (d.shipper_nit) setShipperNit(d.shipper_nit);
+    if (d.shipper_address) setShipperAddress(d.shipper_address);
+    if (d.shipper_zip) setShipperZip(d.shipper_zip);
+    if (d.shipper_city_country) setShipperCityCountry(d.shipper_city_country);
+    if (d.consignee_name) setConsigneeName(d.consignee_name);
+    if (d.consignee_tax_id) setConsigneeTaxId(d.consignee_tax_id);
+    if (d.consignee_address) setConsigneeAddress(d.consignee_address);
+    if (d.consignee_city_country) setConsigneeCityCountry(d.consignee_city_country);
+    if (d.consignee_email) setConsigneeEmail(d.consignee_email);
+    if (d.notify_name) setNotifyName(d.notify_name);
+    if (d.notify_tax_id) setNotifyTaxId(d.notify_tax_id);
+    if (d.notify_address) setNotifyAddress(d.notify_address);
+    if (d.notify_city_country) setNotifyCityCountry(d.notify_city_country);
+    if (d.notify_email) setNotifyEmail(d.notify_email);
+    if (d.agent_name) setAgentName(d.agent_name);
+    if (d.agent_nit) setAgentNit(d.agent_nit);
+    if (d.agent_address) setAgentAddress(d.agent_address);
+    if (d.agent_phone) setAgentPhone(d.agent_phone);
+    if (d.place_of_receipt) setPlaceOfReceipt(d.place_of_receipt);
+    if (d.port_of_loading) setPortOfLoading(d.port_of_loading);
+    if (d.port_of_discharge) setPortOfDischarge(d.port_of_discharge);
+    if (d.place_of_delivery) setPlaceOfDelivery(d.place_of_delivery);
+    if (d.ocean_vessel) setOceanVessel(d.ocean_vessel);
+    if (d.voyage_number) setVoyageNumber(d.voyage_number);
+    if (d.containers && d.containers.length > 0) setContainers(d.containers);
+    if (d.marks_and_numbers) setMarksAndNumbers(d.marks_and_numbers);
+    if (d.description_of_goods) setDescriptionOfGoods(d.description_of_goods);
+    if (d.hs_code) setHsCode(d.hs_code);
+    if (d.gross_weight_kg) setGrossWeightKg(d.gross_weight_kg);
+    if (d.measurement_cbm) setMeasurementCbm(d.measurement_cbm);
+    if (d.shipped_on_board_date) setShippedOnBoardDate(d.shipped_on_board_date);
+    if (d.freight_payment) setFreightPayment(d.freight_payment);
+    if (d.release_type) setReleaseType(d.release_type);
+    if (d.num_originals !== undefined) setNumOriginals(d.num_originals);
+    if (d.freight_amount) setFreightAmount(d.freight_amount);
+    if (d.freight_currency) setFreightCurrency(d.freight_currency);
+    if (pendingDraft.savedAt) {
+      setLastSavedDraft(DraftStorage.formatSavedTime(pendingDraft.savedAt));
+    }
+    setPendingDraft(null);
+    setDraftNotice(STRINGS.common.draftRestored);
+    initialSnapshotRef.current = null;
+  };
+
   // Descartar borrador
   const handleDiscardDraft = () => {
+    const wasRestored = Boolean(draftNotice);
     DraftStorage.clearDraft('bl_new');
+    setPendingDraft(null);
     setDraftNotice(null);
-    window.location.reload();
+    setLastSavedDraft(null);
+    if (wasRestored) {
+      window.location.reload();
+    }
   };
 
   // Regenerar consecutivo según tipo de operación
-  const handleOperationTypeChange = async (newType: 'EXPORTACION' | 'IMPORTACION') => {
-    setOperationType(newType);
-    if (!isEditMode) {
+  const handleOperationTypeChange = async (newType: 'EXPORTACION' | 'IMPORTACION' | '') => {
+    setOperationType(newType as any);
+    if (!isEditMode && newType) {
       const nextNum = await BlService.generateNextBlNumber(newType);
       setBlNumber(nextNum);
     }
   };
 
   const handleRegenerateConsecutive = async () => {
-    const nextNum = await BlService.generateNextBlNumber(operationType);
+    const nextNum = await BlService.generateNextBlNumber(operationType || 'EXPORTACION');
     setBlNumber(nextNum);
   };
 
@@ -631,9 +661,9 @@ export default function BlCreatePage() {
       id: `ctr-${Date.now()}`,
       container_number: '',
       seal_number: '',
-      container_type: '1 X 20 ST',
-      num_packages: 1,
-      package_type: 'CAJAS DE MADERA',
+      container_type: '',
+      num_packages: 0,
+      package_type: '',
     };
     setContainers([...containers, newCtr]);
   };
@@ -645,7 +675,7 @@ export default function BlCreatePage() {
           id: `ctr-${Date.now()}`,
           container_number: '',
           seal_number: '',
-          container_type: '1 X 20 ST',
+          container_type: '',
           num_packages: 0,
           package_type: '',
         },
@@ -751,16 +781,20 @@ export default function BlCreatePage() {
     try {
       const payload: HouseBillOfLading = {
         ...currentBlObject,
-        status: forceStatus || status,
+        status: forceStatus || status || 'borrador',
       };
       await BlService.saveBl(payload);
+      isSubmittedRef.current = true;
       DraftStorage.clearDraft('bl_new');
+      setPendingDraft(null);
       setDraftNotice(null);
+      setLastSavedDraft(null);
       setFeedback({ type: 'success', message: STRINGS.blCreate.alertSavedSuccess });
       setTimeout(() => {
         navigate('/bl');
       }, 1200);
     } catch {
+      isSubmittedRef.current = false;
       setFeedback({ type: 'error', message: STRINGS.common.errorSaving });
     } finally {
       setSaving(false);
@@ -815,12 +849,7 @@ export default function BlCreatePage() {
               <Anchor className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-[#ff6600]" />
               <span className="truncate">
                 {isEditMode ? `${STRINGS.bl.editBl} ${blNumber}` : STRINGS.bl.newBl}
-              </span>
-              {blNumber && (
-                <span className="erp-badge-orange font-mono text-xs shrink-0 tracking-wider">
-                  {blNumber}
-                </span>
-              )}
+              </span> 
             </h1>
             <p className="erp-page-subtitle max-w-2xl truncate">
               {STRINGS.blCreate.subtitle}
@@ -831,6 +860,8 @@ export default function BlCreatePage() {
         {/* DRAFT ALERT / AUTO-SAVE INDICATOR */}
         <DraftNoticeBanner
           lastSavedAt={lastSavedDraft}
+          pendingDraftSavedAt={pendingDraft ? DraftStorage.formatSavedTime(pendingDraft.savedAt) : null}
+          onRestore={handleRestoreDraft}
           draftNotice={draftNotice}
           onDiscard={handleDiscardDraft}
           className="lg:w-auto shrink-0"
@@ -904,6 +935,7 @@ export default function BlCreatePage() {
                   onChange={(e) => handleOperationTypeChange(e.target.value as any)}
                   className="erp-select font-bold text-base sm:text-xs py-2.5 sm:py-2"
                 >
+                  <option value=""></option>
                   <option value="EXPORTACION">{STRINGS.blCreate.opExport}</option>
                   <option value="IMPORTACION">{STRINGS.blCreate.opImport}</option>
                 </select>
@@ -980,6 +1012,7 @@ export default function BlCreatePage() {
                   onChange={(e) => setStatus(e.target.value as BlStatus)}
                   className="erp-select font-bold text-base sm:text-xs py-2.5 sm:py-2"
                 >
+                  <option value=""></option>
                   {STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>
                       {st === 'borrador'
@@ -1753,6 +1786,7 @@ export default function BlCreatePage() {
                   onChange={(e) => setFreightPayment(e.target.value as FreightPayment)}
                   className="erp-select font-bold text-base sm:text-xs py-2.5 sm:py-2"
                 >
+                  <option value=""></option>
                   {FREIGHT_PAYMENT_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -1768,6 +1802,7 @@ export default function BlCreatePage() {
                   onChange={(e) => setReleaseType(e.target.value as BlReleaseType)}
                   className="erp-select font-bold text-base sm:text-xs py-2.5 sm:py-2"
                 >
+                  <option value=""></option>
                   {RELEASE_TYPE_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -1782,7 +1817,7 @@ export default function BlCreatePage() {
                   type="number"
                   min={0}
                   max={10}
-                  value={numOriginals}
+                  value={numOriginals || ''}
                   onChange={(e) => setNumOriginals(parseInt(e.target.value, 10) || 0)}
                   className="erp-input font-mono font-bold text-center text-base sm:text-xs py-2.5 sm:py-2"
                 />
@@ -1808,6 +1843,7 @@ export default function BlCreatePage() {
                   onChange={(e) => setFreightCurrency(e.target.value)}
                   className="erp-select font-mono font-bold text-base sm:text-xs py-2.5 sm:py-2"
                 >
+                  <option value=""></option>
                   <option value="USD">USD</option>
                   <option value="COP">COP</option>
                   <option value="EUR">EUR</option>
@@ -1855,7 +1891,7 @@ export default function BlCreatePage() {
               <div className="space-y-0.5">
                 <span className="text-[10px] text-muted uppercase font-bold block">{STRINGS.bl.weightAndMeasurement}</span>
                 <p className="font-semibold truncate">{grossWeightKg ? `${grossWeightKg} KG` : '-'} • {measurementCbm ? `${measurementCbm} CBM` : '-'}</p>
-                <p className="text-[11px] text-muted truncate">{containers.length} {STRINGS.blCreate.totalContainersBadge} ({totalPackages} {STRINGS.blCreate.colNumPackages})</p>
+                <p className="text-[11px] text-muted truncate">{STRINGS.blCreate.totalContainersBadge} {containers.length} ({totalPackages} {STRINGS.blCreate.colNumPackages})</p>
               </div>
             </div>
           </div>

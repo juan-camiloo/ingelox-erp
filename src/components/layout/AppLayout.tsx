@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Compass, PlusCircle, Building2, Users, LogOut,
-  ChevronLeft, ChevronRight, Shield, Search,
+  ChevronLeft, ChevronRight, Shield,
   ExternalLink, PackageCheck, FileText, FileSpreadsheet,
   Receipt, Sun, Moon, Menu, X, Plane, Anchor,
 } from 'lucide-react';
@@ -14,15 +14,12 @@ export const AppLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [globalSearch, setGlobalSearch] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Close mobile drawer and search on route change
+  // Close mobile drawer on route change
   useEffect(() => {
     setMobileOpen(false);
-    setMobileSearchOpen(false);
   }, [location.pathname]);
 
   // Lock body scroll when mobile drawer is open
@@ -36,18 +33,6 @@ export const AppLayout: React.FC = () => {
       document.body.style.overflow = '';
     };
   }, [mobileOpen]);
-
-  const handleGlobalSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const query = globalSearch.trim();
-    if (!query) return;
-
-    const base = location.pathname.split('/')[1] || 'operations';
-    const searchableModules = ['operations', 'quotations', 'instructions', 'awb', 'bl', 'third-parties', 'billing-concepts', 'clients', 'users'];
-    const targetModule = searchableModules.includes(base) ? base : 'operations';
-    setMobileSearchOpen(false);
-    navigate(`/${targetModule}?search=${encodeURIComponent(query)}`);
-  };
 
   const navItems = [
      { to: '/operations',       label: STRINGS.navigation.trafficControl,    subtitle: STRINGS.navigation.trafficControlSub,    icon: Compass },
@@ -290,71 +275,20 @@ export const AppLayout: React.FC = () => {
             borderBottom: '1px solid var(--topbar-border)',
           }}
         >
-          {/* Mobile expanded search bar overlay */}
-          {mobileSearchOpen ? (
-            <div className="absolute inset-0 px-3 flex items-center gap-2 z-10" style={{ backgroundColor: 'var(--topbar-bg)' }}>
-              <button
-                type="button"
-                onClick={() => setMobileSearchOpen(false)}
-                className="p-2 rounded-xl text-muted hover:text-white"
-                aria-label={STRINGS.common.closeSearch}
-              >
-                <X className="w-5 h-5" />
-              </button>
-              <form onSubmit={handleGlobalSearch} className="flex-1">
-                <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                          style={{ color: 'var(--text-disabled)' }} />
-                  <input
-                    type="text"
-                    autoFocus
-                    placeholder={STRINGS.common.searchActiveModule}
-                    value={globalSearch}
-                    onChange={(e) => setGlobalSearch(e.target.value)}
-                    className="erp-search-input pl-9 text-sm"
-                  />
-                </div>
-              </form>
-            </div>
-          ) : (
-            <>
-              {/* Left: Mobile hamburger menu & branding */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setMobileOpen(true)}
-                  className="p-2 rounded-xl md:hidden transition-colors"
-                  style={{ color: 'var(--text-secondary)' }}
-                  aria-label={STRINGS.common.openMenu}
-                >
-                  <Menu className="w-5 h-5" />
-                </button>
-              </div>
+          {/* Left: Mobile hamburger menu & branding */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="p-2 rounded-xl md:hidden transition-colors"
+              style={{ color: 'var(--text-secondary)' }}
+              aria-label={STRINGS.common.openMenu}
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          </div>
 
-              {/* Desktop / Tablet Search bar */}
-              <form onSubmit={handleGlobalSearch} className="hidden sm:block flex-1 max-w-xs">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                          style={{ color: 'var(--text-disabled)' }} />
-                  <input
-                    type="text"
-                    placeholder={STRINGS.common.searchActiveModule}
-                    value={globalSearch}
-                    onChange={(e) => setGlobalSearch(e.target.value)}
-                    className="erp-search-input"
-                  />
-                </div>
-              </form>
-
-              {/* Right actions */}
-              <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
-                {/* Mobile search trigger button */}
-                <button
-                  onClick={() => setMobileSearchOpen(true)}
-                  className="sm:hidden erp-icon-btn p-2"
-                  aria-label={STRINGS.navigation.openSearch}
-                >
-                  <Search className="w-4 h-4" />
-                </button>
+          {/* Right actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
 
                 {/* Theme toggle */}
                 <button
@@ -381,9 +315,7 @@ export const AppLayout: React.FC = () => {
                   <PlusCircle className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   <span className="hidden sm:inline">{STRINGS.navigation.newShipment}</span>
                 </button>
-              </div>
-            </>
-          )}
+          </div>
         </header>
 
         {/* PAGE CONTENT — Mobile-first padding */}

@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Users,
   Plus,
-  Search,
   Building2,
   Phone,
   MapPin,
@@ -12,10 +11,12 @@ import {
   Briefcase,
   Save,
 } from 'lucide-react';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import type { ThirdParty, TipoPersona, TipoId } from '../types/commercial';
 import { ThirdPartyService } from '../services/commercialService';
 import { calculateNitDv, formatNit } from '../lib/nitUtils';
-import { saveFormDraft, loadFormDraft, clearFormDraft } from '../lib/draftStorage';
+import { DraftStorage, saveFormDraft, getFormDraft, clearFormDraft, type FormDraft } from '../lib/draftStorage';
+import DraftNoticeBanner from '../components/common/DraftNoticeBanner';
 import { MarqueeText } from '../components/common/MarqueeText';
 import { PreviewPill } from '../components/common/PreviewPill';
 import { ListActionGroup } from '../components/common/ListActionGroup';
@@ -30,10 +31,15 @@ export const ThirdPartiesPage: React.FC = () => {
   // Modal / Form state
   const [showModal, setShowModal] = useState(false);
   const [editingParty, setEditingParty] = useState<ThirdParty | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<FormDraft<any> | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [lastSavedDraft, setLastSavedDraft] = useState<string | null>(null);
+  const initialSnapshotRef = useRef<string | null>(null);
+  const isSubmittedRef = useRef(false);
 
   // Form fields
-  const [tipoPersona, setTipoPersona] = useState<TipoPersona>('juridica');
-  const [tipoId, setTipoId] = useState<TipoId>('NIT');
+  const [tipoPersona, setTipoPersona] = useState<TipoPersona>('' as any);
+  const [tipoId, setTipoId] = useState<TipoId>('' as any);
   const [identificacion, setIdentificacion] = useState('');
   const [dv, setDv] = useState('');
   const [razonSocial, setRazonSocial] = useState('');
@@ -46,20 +52,20 @@ export const ThirdPartiesPage: React.FC = () => {
   // Ubicación y contacto
   const [direccion, setDireccion] = useState('');
   const [telefono, setTelefono] = useState('');
-  const [pais, setPais] = useState('Colombia');
-  const [ciudad, setCiudad] = useState('Bogotá D.C.');
+  const [pais, setPais] = useState('');
+  const [ciudad, setCiudad] = useState('');
   const [correoFe, setCorreoFe] = useState('');
-  const [nombreSucursal, setNombreSucursal] = useState('PRINCIPAL');
+  const [nombreSucursal, setNombreSucursal] = useState('');
   const [nombreContacto, setNombreContacto] = useState('');
 
   // Datos adicionales
   const [vendedor, setVendedor] = useState('');
   const [diasCredito, setDiasCredito] = useState(0);
   const [email, setEmail] = useState('');
-  const [autorizaEmail, setAutorizaEmail] = useState(true);
+  const [autorizaEmail, setAutorizaEmail] = useState(false);
 
   // Clasificación de tercero
-  const [esCliente, setEsCliente] = useState(true);
+  const [esCliente, setEsCliente] = useState(false);
   const [esProveedor, setEsProveedor] = useState(false);
   const [esEmpleado, setEsEmpleado] = useState(false);
   const [esSocio, setEsSocio] = useState(false);
@@ -83,20 +89,47 @@ export const ThirdPartiesPage: React.FC = () => {
     loadParties();
   }, []);
 
-  // Auto-guardado de borrador mientras el modal de creación esté abierto
+  // Auto-guardado de borrador únicamente tras cambios reales del usuario en el modal de creación
   useEffect(() => {
-    if (showModal && !editingParty) {
-      saveFormDraft('third_party_create', {
-        tipoPersona, tipoId, identificacion, dv, razonSocial,
-        primerApellido, segundoApellido, primerNombre, segundoNombre,
-        direccion, telefono, pais, ciudad, correoFe, nombreSucursal, nombreContacto,
-        vendedor, diasCredito, email, autorizaEmail,
-        esCliente, esProveedor, esEmpleado, esVendedor,
-      });
+    if (!showModal || editingParty || isSubmittedRef.current) return;
+    const payload = {
+      tipoPersona, tipoId, identificacion, dv, razonSocial,
+      primerApellido, segundoApellido, primerNombre, segundoNombre,
+      fechaRegistro, direccion, telefono, pais, ciudad, correoFe, nombreSucursal, nombreContacto,
+      vendedor, diasCredito, email, autorizaEmail,
+      esCliente, esProveedor, esEmpleado, esVendedor,
+    };
+    const serialized = JSON.stringify(payload);
+    if (initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = serialized;
+      return;
     }
+    if (serialized === initialSnapshotRef.current) return;
+
+    const hasUserInput = Boolean(
+      identificacion ||
+        razonSocial ||
+        primerNombre ||
+        primerApellido ||
+        direccion ||
+        telefono ||
+        correoFe ||
+        email
+    );
+    if (!hasUserInput) return;
+
+    if (pendingDraft) setPendingDraft(null);
+
+    const timer = setTimeout(() => {
+      if (isSubmittedRef.current) return;
+      const savedAt = saveFormDraft('third_party_create', payload);
+      if (savedAt) setLastSavedDraft(DraftStorage.formatSavedTime(savedAt));
+    }, 1000);
+
+    return () => clearTimeout(timer);
   }, [
     showModal, editingParty, tipoPersona, tipoId, identificacion, dv, razonSocial,
-    primerApellido, segundoApellido, primerNombre, segundoNombre,
+    primerApellido, segundoApellido, primerNombre, segundoNombre, fechaRegistro,
     direccion, telefono, pais, ciudad, correoFe, nombreSucursal, nombreContacto,
     vendedor, diasCredito, email, autorizaEmail,
     esCliente, esProveedor, esEmpleado, esVendedor,
@@ -110,66 +143,111 @@ export const ThirdPartiesPage: React.FC = () => {
     }
   };
 
+  const resetCreateFormFields = () => {
+    setTipoPersona('' as any);
+    setTipoId('' as any);
+    setIdentificacion('');
+    setDv('');
+    setRazonSocial('');
+    setPrimerApellido('');
+    setSegundoApellido('');
+    setPrimerNombre('');
+    setSegundoNombre('');
+    setFechaRegistro('');
+    setDireccion('');
+    setTelefono('');
+    setPais('');
+    setCiudad('');
+    setCorreoFe('');
+    setNombreSucursal('');
+    setNombreContacto('');
+    setVendedor('');
+    setDiasCredito(0);
+    setEmail('');
+    setAutorizaEmail(false);
+    setEsCliente(false);
+    setEsProveedor(false);
+    setEsEmpleado(false);
+    setEsSocio(false);
+    setEsVendedor(false);
+    setOtros(false);
+  };
+
   const handleOpenCreateModal = () => {
     setEditingParty(null);
-    const draft = loadFormDraft<any>('third_party_create');
-    if (draft && (draft.identificacion || draft.razonSocial || draft.direccion)) {
-      setTipoPersona(draft.tipoPersona || 'juridica');
-      setTipoId(draft.tipoId || 'NIT');
-      setIdentificacion(draft.identificacion || '');
-      setDv(draft.dv || '');
-      setRazonSocial(draft.razonSocial || '');
-      setPrimerApellido(draft.primerApellido || '');
-      setSegundoApellido(draft.segundoApellido || '');
-      setPrimerNombre(draft.primerNombre || '');
-      setSegundoNombre(draft.segundoNombre || '');
-      setFechaRegistro(new Date().toISOString().split('T')[0]);
-      setDireccion(draft.direccion || '');
-      setTelefono(draft.telefono || '');
-      setPais(draft.pais || 'Colombia');
-      setCiudad(draft.ciudad || 'Bogotá D.C.');
-      setCorreoFe(draft.correoFe || '');
-      setNombreSucursal(draft.nombreSucursal || 'PRINCIPAL');
-      setNombreContacto(draft.nombreContacto || '');
-      setVendedor(draft.vendedor || '');
-      setDiasCredito(draft.diasCredito ?? 0);
-      setEmail(draft.email || '');
-      setAutorizaEmail(draft.autorizaEmail ?? true);
-      setEsCliente(draft.esCliente ?? true);
-      setEsProveedor(draft.esProveedor ?? false);
-      setEsEmpleado(draft.esEmpleado ?? false);
-      setEsVendedor(draft.esVendedor ?? false);
+    isSubmittedRef.current = false;
+    initialSnapshotRef.current = null;
+    setDraftRestored(false);
+    setLastSavedDraft(null);
+    resetCreateFormFields();
+
+    // Modo Opt-In: detectar borrador reciente sin rellenar automáticamente
+    const draft = getFormDraft<any>('third_party_create');
+    const d = draft?.data;
+    const hasDraftData = Boolean(
+      d &&
+        (d.identificacion ||
+          d.razonSocial ||
+          d.primerNombre ||
+          d.primerApellido ||
+          d.direccion ||
+          d.telefono ||
+          d.correoFe ||
+          d.email)
+    );
+    if (draft && hasDraftData) {
+      setPendingDraft(draft);
     } else {
-      setTipoPersona('juridica');
-      setTipoId('NIT');
-      setIdentificacion('');
-      setDv('');
-      setRazonSocial('');
-      setPrimerApellido('');
-      setSegundoApellido('');
-      setPrimerNombre('');
-      setSegundoNombre('');
-      setFechaRegistro(new Date().toISOString().split('T')[0]);
-      setDireccion('');
-      setTelefono('');
-      setPais('Colombia');
-      setCiudad('Bogotá D.C.');
-      setCorreoFe('');
-      setNombreSucursal('PRINCIPAL');
-      setNombreContacto('');
-      setVendedor('');
-      setDiasCredito(0);
-      setEmail('');
-      setAutorizaEmail(true);
-      setEsCliente(true);
-      setEsProveedor(false);
-      setEsEmpleado(false);
-      setEsSocio(false);
-      setEsVendedor(false);
-      setOtros(false);
+      if (draft) clearFormDraft('third_party_create');
+      setPendingDraft(null);
     }
     setFeedbackMsg(null);
     setShowModal(true);
+  };
+
+  const handleRestoreDraft = () => {
+    const d = pendingDraft?.data;
+    if (!d) return;
+    setTipoPersona(d.tipoPersona || ('' as any));
+    setTipoId(d.tipoId || ('' as any));
+    setIdentificacion(d.identificacion || '');
+    setDv(d.dv || '');
+    setRazonSocial(d.razonSocial || '');
+    setPrimerApellido(d.primerApellido || '');
+    setSegundoApellido(d.segundoApellido || '');
+    setPrimerNombre(d.primerNombre || '');
+    setSegundoNombre(d.segundoNombre || '');
+    setFechaRegistro(d.fechaRegistro || '');
+    setDireccion(d.direccion || '');
+    setTelefono(d.telefono || '');
+    setPais(d.pais || '');
+    setCiudad(d.ciudad || '');
+    setCorreoFe(d.correoFe || '');
+    setNombreSucursal(d.nombreSucursal || '');
+    setNombreContacto(d.nombreContacto || '');
+    setVendedor(d.vendedor || '');
+    setDiasCredito(d.diasCredito ?? 0);
+    setEmail(d.email || '');
+    setAutorizaEmail(d.autorizaEmail ?? false);
+    setEsCliente(d.esCliente ?? false);
+    setEsProveedor(d.esProveedor ?? false);
+    setEsEmpleado(d.esEmpleado ?? false);
+    setEsVendedor(d.esVendedor ?? false);
+    setLastSavedDraft(DraftStorage.formatSavedTime(pendingDraft.savedAt));
+    setPendingDraft(null);
+    setDraftRestored(true);
+    initialSnapshotRef.current = null;
+  };
+
+  const handleDiscardDraft = () => {
+    clearFormDraft('third_party_create');
+    setPendingDraft(null);
+    setLastSavedDraft(null);
+    if (draftRestored) {
+      setDraftRestored(false);
+      resetCreateFormFields();
+      initialSnapshotRef.current = null;
+    }
   };
 
   const handleOpenEditModal = (p: ThirdParty) => {
@@ -208,17 +286,17 @@ export const ThirdPartiesPage: React.FC = () => {
   const handleSaveThirdParty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identificacion.trim()) {
-      setFeedbackMsg({ type: 'error', text: 'El número de identificación es obligatorio.' });
+      setFeedbackMsg({ type: 'error', text: STRINGS.thirdParties.alertIdRequired });
       return;
     }
 
     const calculatedRazonSocial =
-      tipoPersona === 'juridica'
-        ? razonSocial.trim().toUpperCase()
-        : `${primerApellido} ${segundoApellido} ${primerNombre} ${segundoNombre}`.trim().toUpperCase();
+      tipoPersona === 'natural'
+        ? `${primerApellido} ${segundoApellido} ${primerNombre} ${segundoNombre}`.trim().toUpperCase()
+        : razonSocial.trim().toUpperCase();
 
     if (!calculatedRazonSocial) {
-      setFeedbackMsg({ type: 'error', text: 'El nombre o razón social es obligatorio.' });
+      setFeedbackMsg({ type: 'error', text: STRINGS.thirdParties.alertNameRequired });
       return;
     }
 
@@ -226,8 +304,8 @@ export const ThirdPartiesPage: React.FC = () => {
     setFeedbackMsg(null);
 
     const payload: Omit<ThirdParty, 'id'> = {
-      tipo_persona: tipoPersona,
-      tipo_id: tipoId,
+      tipo_persona: tipoPersona || 'juridica',
+      tipo_id: tipoId || 'NIT',
       identificacion: identificacion.trim(),
       dv: dv.trim() || '',
       razon_social: calculatedRazonSocial,
@@ -238,10 +316,10 @@ export const ThirdPartiesPage: React.FC = () => {
       fecha_registro: fechaRegistro || new Date().toISOString().split('T')[0],
       direccion: direccion.trim() || '',
       telefono: telefono.trim() || '',
-      pais: pais.trim() || 'Colombia',
-      ciudad: ciudad.trim() || 'Bogotá D.C.',
+      pais: pais.trim() || '',
+      ciudad: ciudad.trim() || '',
       correo_fe: correoFe.trim() || '',
-      nombre_sucursal: nombreSucursal.trim() || 'PRINCIPAL',
+      nombre_sucursal: nombreSucursal.trim() || '',
       contact_name: nombreContacto.trim() || null,
       nombre_contacto: nombreContacto.trim() || null,
       vendedor: vendedor.trim() || null,
@@ -263,18 +341,23 @@ export const ThirdPartiesPage: React.FC = () => {
         id: editingParty?.id,
       });
 
+      isSubmittedRef.current = true;
       setShowModal(false);
+      setPendingDraft(null);
+      setDraftRestored(false);
+      setLastSavedDraft(null);
       clearFormDraft('third_party_create');
       await loadParties();
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Error al guardar el tercero.' });
+      isSubmittedRef.current = false;
+      setFeedbackMsg({ type: 'error', text: err.message || STRINGS.common.errorSaving });
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteParty = async (party: ThirdParty) => {
-    if (!confirm(`${STRINGS.thirdParties.confirmDelete} ${party.razon_social}?`)) return;
+    if (!confirm(`${STRINGS.thirdParties.confirmDelete} (${party.razon_social})`)) return;
     await ThirdPartyService.deleteThirdParty(party.id);
     await loadParties();
   };
@@ -311,64 +394,28 @@ export const ThirdPartiesPage: React.FC = () => {
       </div>
 
       {/* FILTROS Y BÚSQUEDA */}
-      <div className="erp-filter-bar">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          <button
-            onClick={() => setActiveTabFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-              activeTabFilter === 'all'
-                ? 'erp-btn-primary'
-                : 'erp-btn-ghost'
-            }`}
-          >
-            {STRINGS.common.all} ({parties.length})
-          </button>
-          <button
-            onClick={() => setActiveTabFilter('clientes')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-              activeTabFilter === 'clientes'
-                ? 'erp-badge-orange'
-                : 'erp-btn-ghost'
-            }`}
-          >
-            Clientes
-          </button>
-          <button
-            onClick={() => setActiveTabFilter('proveedores')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-              activeTabFilter === 'proveedores'
-                ? 'erp-badge-blue'
-                : 'erp-btn-ghost'
-            }`}
-          >
-            Proveedores
-          </button>
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            placeholder={STRINGS.thirdParties.searchPlaceholder}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={[
+          { value: 'all', label: STRINGS.common.all },
+          { value: 'clientes', label: STRINGS.common.client },
+          { value: 'proveedores', label: STRINGS.common.provider },
+        ]}
+        activeTab={activeTabFilter}
+        onTabChange={setActiveTabFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.thirdParties.searchPlaceholder}
+      />
 
       {/* MOBILE CARDS VIEW (< md) */}
       <div className="md:hidden space-y-3">
         {loading ? (
           <div className="erp-card py-12 text-center" style={{ color: 'var(--text-muted)' }}>
-            Cargando directorio de terceros...
+            {STRINGS.thirdParties.loadingParties}
           </div>
         ) : filteredParties.length === 0 ? (
           <div className="erp-card py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-            No se encontraron terceros registrados con ese criterio.
+            {STRINGS.thirdParties.emptyState}
           </div>
         ) : (
           filteredParties.map((party) => (
@@ -385,12 +432,14 @@ export const ThirdPartiesPage: React.FC = () => {
                     {party.razon_social}
                   </span>
                 </div>
-                <ListActionGroup
-                  onEdit={() => handleOpenEditModal(party)}
-                  editTitle={STRINGS.thirdParties.editTooltip}
-                  onDelete={() => handleDeleteParty(party)}
-                  deleteTitle={STRINGS.thirdParties.deleteTooltip}
-                />
+                <div onClick={(e) => e.stopPropagation()}>
+                  <ListActionGroup
+                    onEdit={() => handleOpenEditModal(party)}
+                    editTitle={STRINGS.thirdParties.editTooltip}
+                    onDelete={() => handleDeleteParty(party)}
+                    deleteTitle={STRINGS.thirdParties.deleteTooltip}
+                  />
+                </div>
               </div>
 
               {/* Subheader: NIT + Pills */}
@@ -438,7 +487,7 @@ export const ThirdPartiesPage: React.FC = () => {
                   <span className="erp-label text-[9px] mb-0.5">{STRINGS.thirdParties.fieldPaymentTerm}</span>
                   <div>
                     {party.dias_credito > 0 ? (
-                      <span className="erp-badge-emerald text-[9px]">{party.dias_credito} Días</span>
+                      <span className="erp-badge-emerald text-[9px]">{party.dias_credito} {STRINGS.shipmentDetail.freeDaysBadgeDays}</span>
                     ) : (
                       <span className="erp-badge-slate text-[9px]">{STRINGS.thirdParties.termCash}</span>
                     )}
@@ -475,12 +524,16 @@ export const ThirdPartiesPage: React.FC = () => {
             ) : filteredParties.length === 0 ? (
               <tr>
                 <td colSpan={8} className="text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No se encontraron terceros registrados con ese criterio.
+                  {STRINGS.thirdParties.emptyState}
                 </td>
               </tr>
             ) : (
               filteredParties.map((party) => (
-                <tr key={party.id} className="erp-tr group">
+                <tr
+                  key={party.id}
+                  className="erp-tr group cursor-pointer"
+                  onClick={() => handleOpenEditModal(party)}
+                >
                   <td className="erp-td font-mono font-bold whitespace-nowrap" style={{ color: 'var(--text-primary)' }}>
                     {formatNit(party.identificacion, party.dv)}
                     <span className="ml-1 text-[10px] font-sans" style={{ color: 'var(--text-muted)' }}>({party.tipo_id})</span>
@@ -509,47 +562,47 @@ export const ThirdPartiesPage: React.FC = () => {
                   </td>
                   <td className="erp-td whitespace-nowrap">
                     {party.dias_credito > 0 ? (
-                      <span className="erp-badge-emerald whitespace-nowrap">{party.dias_credito} {party.dias_credito === 1 ? 'Día' : 'Días'}</span>
+                      <span className="erp-badge-emerald whitespace-nowrap">{party.dias_credito} {party.dias_credito === 1 ? STRINGS.thirdParties.daySingle : STRINGS.shipmentDetail.freeDaysBadgeDays}</span>
                     ) : (
                       <span className="erp-badge-slate whitespace-nowrap">{STRINGS.thirdParties.termCash}</span>
                     )}
                   </td>
-                  <td className="erp-td whitespace-nowrap">
+                  <td className="erp-td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1.5">
                       {party.es_cliente && (
                         <PreviewPill
                           label={STRINGS.common.client}
                           icon={UserCheck}
                           variant="orange"
-                          title={`Ficha Comercial — ${party.razon_social}`}
+                          title={`${STRINGS.thirdParties.commercialSheetPrefix} — ${party.razon_social}`}
                           subtitle={`NIT: ${formatNit(party.identificacion, party.dv)}`}
-                          modalTitle={`Perfil de Cliente — ${party.razon_social}`}
-                          emptyMessage="Sin parámetros adicionales."
+                          modalTitle={`${STRINGS.thirdParties.clientProfilePrefix} — ${party.razon_social}`}
+                          emptyMessage={STRINGS.thirdParties.noExtraParams}
                           items={[
                             {
                               id: 'vendedor',
-                              title: party.vendedor || 'Sin Asesor Asignado',
-                              subtitle: 'Asesor / Vendedor Comercial',
-                              badge: { text: 'Comercial', variant: 'orange' },
+                              title: party.vendedor || STRINGS.thirdParties.noAdvisorAssigned,
+                              subtitle: STRINGS.common.commercialAdvisor,
+                              badge: { text: STRINGS.instructions.colCommercial, variant: 'orange' },
                               icon: Briefcase,
                             },
                             {
                               id: 'credito',
-                              title: party.dias_credito > 0 ? `${party.dias_credito} Días` : STRINGS.thirdParties.termCash,
-                              subtitle: 'Condición de Pago',
+                              title: party.dias_credito > 0 ? `${party.dias_credito} ${STRINGS.shipmentDetail.freeDaysBadgeDays}` : STRINGS.thirdParties.termCash,
+                              subtitle: STRINGS.instructionCreate.paymentCondition,
                               badge: { text: party.dias_credito > 0 ? STRINGS.thirdParties.termCredit : STRINGS.thirdParties.termCash, variant: 'emerald' },
                             },
                             {
                               id: 'correo',
-                              title: party.correo_fe || party.email || 'Sin correo registrado',
-                              subtitle: 'Facturación / Notificaciones',
-                              badge: { text: 'Correo', variant: 'blue' },
+                              title: party.correo_fe || party.email || STRINGS.thirdParties.noEmailRegistered,
+                              subtitle: STRINGS.thirdParties.billingAndNotificationsSub,
+                              badge: { text: STRINGS.common.email, variant: 'blue' },
                             },
                             {
                               id: 'contacto',
-                              title: party.contact_name || party.nombre_contacto || party.telefono || 'Sin contacto directo',
-                              subtitle: (party.contact_name || party.nombre_contacto) ? `Tel: ${party.telefono || '--'}` : `${party.ciudad || ''}, ${party.pais || ''}`,
-                              badge: { text: 'Contacto', variant: 'slate' },
+                              title: party.contact_name || party.nombre_contacto || party.telefono || STRINGS.thirdParties.noDirectContact,
+                              subtitle: (party.contact_name || party.nombre_contacto) ? `${STRINGS.common.phone}: ${party.telefono || '--'}` : `${party.ciudad || ''}, ${party.pais || ''}`,
+                              badge: { text: STRINGS.thirdParties.colContact, variant: 'slate' },
                               icon: Phone,
                             },
                           ]}
@@ -560,28 +613,28 @@ export const ThirdPartiesPage: React.FC = () => {
                           label={STRINGS.common.provider}
                           icon={Building2}
                           variant="blue"
-                          title={`Ficha de Proveedor — ${party.razon_social}`}
+                          title={`${STRINGS.thirdParties.providerSheetPrefix} — ${party.razon_social}`}
                           subtitle={`NIT: ${formatNit(party.identificacion, party.dv)}`}
-                          modalTitle={`Perfil de Proveedor — ${party.razon_social}`}
-                          emptyMessage="Sin parámetros adicionales."
+                          modalTitle={`${STRINGS.thirdParties.providerProfilePrefix} — ${party.razon_social}`}
+                          emptyMessage={STRINGS.thirdParties.noExtraParams}
                           items={[
                             {
                               id: 'correo',
-                              title: party.correo_fe || party.email || 'Sin correo registrado',
-                              subtitle: 'Facturación / Contacto',
-                              badge: { text: 'Correo', variant: 'blue' },
+                              title: party.correo_fe || party.email || STRINGS.thirdParties.noEmailRegistered,
+                              subtitle: STRINGS.thirdParties.billingAndNotificationsSub,
+                              badge: { text: STRINGS.common.email, variant: 'blue' },
                             },
                             {
                               id: 'credito',
-                              title: party.dias_credito > 0 ? `${party.dias_credito} Días` : STRINGS.thirdParties.termCash,
-                              subtitle: 'Plazo de Pago',
+                              title: party.dias_credito > 0 ? `${party.dias_credito} ${STRINGS.shipmentDetail.freeDaysBadgeDays}` : STRINGS.thirdParties.termCash,
+                              subtitle: STRINGS.thirdParties.fieldPaymentTerm,
                               badge: { text: party.dias_credito > 0 ? STRINGS.thirdParties.termCredit : STRINGS.thirdParties.termCash, variant: 'emerald' },
                             },
                             {
                               id: 'contacto',
-                              title: party.contact_name || party.nombre_contacto || party.telefono || 'Sin teléfono',
-                              subtitle: (party.contact_name || party.nombre_contacto) ? `Tel: ${party.telefono || '--'}` : `${party.ciudad || ''}, ${party.pais || ''}`,
-                              badge: { text: 'Contacto', variant: 'slate' },
+                              title: party.contact_name || party.nombre_contacto || party.telefono || STRINGS.thirdParties.noDirectContact,
+                              subtitle: (party.contact_name || party.nombre_contacto) ? `${STRINGS.common.phone}: ${party.telefono || '--'}` : `${party.ciudad || ''}, ${party.pais || ''}`,
+                              badge: { text: STRINGS.thirdParties.colContact, variant: 'slate' },
                               icon: Phone,
                             },
                           ]}
@@ -589,7 +642,7 @@ export const ThirdPartiesPage: React.FC = () => {
                       )}
                     </div>
                   </td>
-                  <td className="erp-td text-right whitespace-nowrap">
+                  <td className="erp-td text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <ListActionGroup
                       onEdit={() => handleOpenEditModal(party)}
                       editTitle={STRINGS.thirdParties.editTooltip}
@@ -621,10 +674,10 @@ export const ThirdPartiesPage: React.FC = () => {
                 </div>
                 <div>
                   <h2 className="erp-page-title text-base font-bold">
-                    {editingParty ? 'Editar Tercero' : 'Crear Tercero'}
+                    {editingParty ? STRINGS.thirdParties.editModalTitle : STRINGS.thirdParties.newThirdParty}
                   </h2>
                   <p className="erp-page-subtitle">
-                    Registro comercial y facturación electrónica
+                    {STRINGS.thirdParties.modalSubtitle}
                   </p>
                 </div>
               </div>
@@ -642,6 +695,15 @@ export const ThirdPartiesPage: React.FC = () => {
             <form onSubmit={handleSaveThirdParty} className="flex-1 flex flex-col min-h-0 overflow-hidden">
               {/* 2. BODY SCROLLABLE */}
               <div className="erp-modal-body space-y-4">
+                {!editingParty && (
+                  <DraftNoticeBanner
+                    lastSavedAt={lastSavedDraft}
+                    pendingDraftSavedAt={pendingDraft ? DraftStorage.formatSavedTime(pendingDraft.savedAt) : null}
+                    onRestore={handleRestoreDraft}
+                    draftNotice={draftRestored ? STRINGS.common.draftRestored : null}
+                    onDiscard={handleDiscardDraft}
+                  />
+                )}
                 {feedbackMsg && (
                   <div
                     className={`p-3 rounded-xl text-xs font-semibold ${
@@ -658,7 +720,7 @@ export const ThirdPartiesPage: React.FC = () => {
                 <div className="erp-card-subtle p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center justify-between pb-2" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                     <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--brand-orange-text)' }}>
-                      <UserCheck className="w-4 h-4" /> Identificación y Tipo de Persona
+                      <UserCheck className="w-4 h-4" /> {STRINGS.thirdParties.section1Title}
                     </span>
 
                     {/* Segmented Switch for Persona */}
@@ -672,7 +734,7 @@ export const ThirdPartiesPage: React.FC = () => {
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        Jurídica
+                        {STRINGS.thirdParties.personLegal}
                       </button>
                       <button
                         type="button"
@@ -683,7 +745,7 @@ export const ThirdPartiesPage: React.FC = () => {
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        Natural
+                        {STRINGS.thirdParties.personNatural}
                       </button>
                     </div>
                   </div>
@@ -696,7 +758,8 @@ export const ThirdPartiesPage: React.FC = () => {
                         onChange={(e) => setTipoId(e.target.value as TipoId)}
                         className="erp-select py-1.5 text-xs"
                       >
-                        <option value="NIT">{STRINGS.common.nit}</option>
+                        <option value=""></option>
+                        <option value="NIT">{STRINGS.thirdParties.idTypeNIT}</option>
                         <option value="CC">{STRINGS.thirdParties.idTypeCC}</option>
                         <option value="CE">{STRINGS.thirdParties.idTypeCE}</option>
                         <option value="PA">{STRINGS.thirdParties.idTypePassport}</option>
@@ -717,7 +780,7 @@ export const ThirdPartiesPage: React.FC = () => {
                         />
                       </div>
                       <div className="col-span-1">
-                        <label className="erp-label" title={STRINGS.thirdParties.dvTooltip}>DV</label>
+                        <label className="erp-label" title={STRINGS.thirdParties.dvTooltip}>{STRINGS.thirdParties.dvLabel}</label>
                         <input
                           type="text"
                           maxLength={1}
@@ -728,7 +791,17 @@ export const ThirdPartiesPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {tipoPersona === 'juridica' ? (
+                    {tipoPersona === 'natural' ? (
+                      <div className="sm:col-span-4">
+                        <label className="erp-label">{STRINGS.thirdParties.registrationDateLabel}</label>
+                        <input
+                          type="date"
+                          value={fechaRegistro}
+                          onChange={(e) => setFechaRegistro(e.target.value)}
+                          className="erp-input py-1.5 text-xs"
+                        />
+                      </div>
+                    ) : (
                       <div className="sm:col-span-4">
                         <label className="erp-label">{STRINGS.common.clientName} *</label>
                         <input
@@ -738,16 +811,6 @@ export const ThirdPartiesPage: React.FC = () => {
                           onChange={(e) => setRazonSocial(e.target.value)}
                           required
                           className="erp-input py-1.5 text-xs uppercase"
-                        />
-                      </div>
-                    ) : (
-                      <div className="sm:col-span-4">
-                        <label className="erp-label">{STRINGS.thirdParties.registrationDateLabel}</label>
-                        <input
-                          type="date"
-                          value={fechaRegistro}
-                          onChange={(e) => setFechaRegistro(e.target.value)}
-                          className="erp-input py-1.5 text-xs"
                         />
                       </div>
                     )}
@@ -800,7 +863,7 @@ export const ThirdPartiesPage: React.FC = () => {
                 {/* SECCIÓN 2: UBICACIÓN Y CONTACTO */}
                 <div className="erp-card-subtle p-3.5 sm:p-4 space-y-2.5">
                   <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 pb-2" style={{ color: 'var(--brand-orange-text)', borderBottom: '1px solid var(--border-subtle)' }}>
-                    <MapPin className="w-4 h-4" /> Ubicación y Datos de Contacto
+                    <MapPin className="w-4 h-4" /> {STRINGS.thirdParties.section2Title}
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
@@ -886,7 +949,7 @@ export const ThirdPartiesPage: React.FC = () => {
                 {/* SECCIÓN 3: DATOS COMERCIALES */}
                 <div className="erp-card-subtle p-3.5 sm:p-4 space-y-2.5">
                   <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 pb-2" style={{ color: 'var(--brand-orange-text)', borderBottom: '1px solid var(--border-subtle)' }}>
-                    <Briefcase className="w-4 h-4" /> Datos Comerciales y Crédito
+                    <Briefcase className="w-4 h-4" /> {STRINGS.thirdParties.section3Title}
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
@@ -905,7 +968,7 @@ export const ThirdPartiesPage: React.FC = () => {
                       <input
                         type="number"
                         min={0}
-                        value={diasCredito}
+                        value={diasCredito || ''}
                         onChange={(e) => setDiasCredito(parseInt(e.target.value, 10) || 0)}
                         className="erp-input py-1.5 text-xs font-mono"
                       />
@@ -938,15 +1001,15 @@ export const ThirdPartiesPage: React.FC = () => {
                 {/* SECCIÓN 4: CLASIFICACIÓN DE TERCERO (INTERACTIVE CHIPS) */}
                 <div className="erp-card-subtle p-3.5 sm:p-4 space-y-2.5">
                   <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 pb-2" style={{ color: 'var(--brand-orange-text)', borderBottom: '1px solid var(--border-subtle)' }}>
-                    <Users className="w-4 h-4" /> Clasificación del Tercero
+                    <Users className="w-4 h-4" /> {STRINGS.thirdParties.section4Title}
                   </span>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
-                      { label: 'Cliente', checked: esCliente, setter: setEsCliente },
-                      { label: 'Proveedor', checked: esProveedor, setter: setEsProveedor },
-                      { label: 'Empleado', checked: esEmpleado, setter: setEsEmpleado },
-                      { label: 'Vendedor', checked: esVendedor, setter: setEsVendedor },
+                      { label: STRINGS.common.client, checked: esCliente, setter: setEsCliente },
+                      { label: STRINGS.common.provider, checked: esProveedor, setter: setEsProveedor },
+                      { label: STRINGS.thirdParties.roleEmployee, checked: esEmpleado, setter: setEsEmpleado },
+                      { label: STRINGS.quotationCreate.seller, checked: esVendedor, setter: setEsVendedor },
                     ].map((item) => (
                       <label
                         key={item.label}
@@ -972,7 +1035,7 @@ export const ThirdPartiesPage: React.FC = () => {
               {/* 3. FOOTER PINNED */}
               <div className="erp-modal-footer flex-col sm:flex-row gap-2 sm:gap-3">
                 <span className="text-[11px] mr-auto hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
-                  * Campos requeridos para expedición y recepción
+                  {STRINGS.thirdParties.requiredFieldsHint}
                 </span>
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   <button
@@ -980,7 +1043,7 @@ export const ThirdPartiesPage: React.FC = () => {
                     onClick={() => setShowModal(false)}
                     className="erp-btn-secondary flex-1 sm:flex-initial"
                   >
-                    Cancelar
+                    {STRINGS.common.cancel}
                   </button>
                   <button
                     type="submit"
@@ -988,7 +1051,7 @@ export const ThirdPartiesPage: React.FC = () => {
                     className="erp-btn-primary flex-1 sm:flex-initial"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{saving ? 'Guardando...' : 'Guardar Tercero'}</span>
+                    <span>{saving ? STRINGS.common.saving : STRINGS.thirdParties.saveBtn}</span>
                   </button>
                 </div>
               </div>

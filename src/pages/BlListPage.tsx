@@ -3,9 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Anchor,
   Plus,
-  Search,
   ArrowRight,
 } from 'lucide-react';
+import { ListFilterBar } from '../components/common/ListFilterBar';
 import { BlService } from '../services/blService';
 import type { HouseBillOfLading } from '../types/bl';
 import { usePdfGenerator } from '../hooks/usePdfGenerator';
@@ -125,35 +125,17 @@ export default function BlListPage() {
       </div>
 
       {/* FILTER & SEARCH BAR */}
-      <div className="erp-filter-bar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0">
-          {(['all', 'emitido', 'borrador', 'anulado'] as const).map((st) => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all capitalize shrink-0 ${
-                statusFilter === st ? 'erp-btn-primary' : 'erp-btn-secondary'
-              }`}
-            >
-              {st === 'all' ? STRINGS.common.all : statusLabel(st)}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative flex-1 sm:max-w-xs">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-disabled)' }}
-          />
-          <input
-            type="text"
-            placeholder={STRINGS.bl.searchPlaceholder}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="erp-search-input"
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        tabs={(['all', 'emitido', 'borrador', 'anulado'] as const).map((st) => ({
+          value: st,
+          label: st === 'all' ? STRINGS.common.all : statusLabel(st),
+        }))}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={STRINGS.bl.searchPlaceholder}
+      />
 
       {/* VISTA MÓVIL (TARJETAS) */}
       <div className="md:hidden space-y-3">
